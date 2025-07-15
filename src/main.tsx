@@ -1,0 +1,23 @@
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { BrowserRouter as Router, Route, Routes } from "react-router-dom";
+import './index.css'
+import LandingPage from "./pages/LandingPage.tsx";
+import HomePage from "./pages/HomePage.tsx";
+import LobbyPage from "./pages/LobbyPage.tsx";
+import GamePage from "./pages/GamePage.tsx";
+import ResultsPage from "./pages/ResultsPage.tsx";
+
+createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+        <Router>
+            <Routes>
+                <Route path="/" element={<LandingPage/>}/>
+                <Route path="/home" element={<HomePage/>}/>
+                <Route path="/lobby" element={<LobbyPage/>}/>
+                <Route path="/game" element={<GamePage/>}/>
+                <Route path="/results" element={<ResultsPage/>}/>
+            </Routes>
+        </Router>
+    </StrictMode>
+)
