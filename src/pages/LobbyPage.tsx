@@ -1,4 +1,6 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import io from "socket.io-client";
+import type { Socket } from "socket.io-client";
 
 const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 4;
@@ -6,14 +8,12 @@ const MAX_PLAYERS = 4;
 type Player = {
   id: string;
   name: string;
-  ready: boolean;
   isHost: boolean;
 };
 
 function generateRoomCode() {
-  const min = 100000; // smallest 6-digit number
-  const max = 999999; // largest 6-digit number
-  return Math.floor(Math.random() * (max - min + 1) + min).toString();
+  // Always 6 digits, easy to type
+  return Math.floor(100000 + Math.random() * 900000).toString();
 }
 
 function LobbyPage() {
@@ -27,6 +27,42 @@ function LobbyPage() {
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [hostId, setHostId] = useState<string | null>(null);
+
+  // Socket connection
+  const socketRef = useRef<Socket | null>(null);
+
+  useEffect(() => {
+    if (!socketRef.current) {
+      socketRef.current = io("http://localhost:3000"); // Adjust the URL as needed
+    }
+
+    const socket = socketRef.current;
+
+    // Handle incoming messages from the server
+    socket.on("player:update", (updatedPlayers: Player[]) => {
+      setPlayers(updatedPlayers);
+    });
+
+    socket.on("room:created", (code: string) => {
+      setRoomCode(code);
+    });
+
+    socket.on("error", (message: string) => {
+      setError(message);
+    });
+
+    socket.on("room:host", (hostId: string) => {
+      setHostId(hostId);
+    });
+
+    // Cleanup on unmount
+    return () => {
+      socket.off("player:update");
+      socket.off("room:created");
+      socket.off("error");
+      socket.off("room:host");
+    };
+  }, []);
 
   // Step 1: Choose to create or join a lobby
   if (step === "choose") {
@@ -85,11 +121,13 @@ function LobbyPage() {
                 return;
               }
               const id = Math.random().toString(36).slice(2);
-              setPlayers([
-                { id, name: nameInput.trim(), ready: false, isHost: true },
-              ]);
               setCurrentId(id);
               setHostId(id);
+              // Emit event to create room on the server
+              socketRef.current?.emit("room:create", {
+                roomCode,
+                player: { id, name: nameInput.trim(), isHost: true },
+              });
               setStep("lobby");
               setError("");
             }}
@@ -134,38 +172,33 @@ function LobbyPage() {
         />
         <button
           onClick={() => {
-            if (!joinCodeInput.trim()) {
-              setError("Room code required.");
+            if (!joinCodeInput.trim() || joinCodeInput.length !== 6) {
+              setError("Room code must be 6 digits.");
               return;
             }
             if (nameInput.trim().length === 0) {
               setError("Name cannot be empty");
               return;
             }
-            // Simulate room code check (replace with server logic)
-            if (joinCodeInput !== roomCode) {
-              setError("Room code not found.");
-              return;
-            }
-            if (players.some((p) => p.name === nameInput)) {
-              setError("Name already taken");
+            if (
+              players.some(
+                (p) => p.name.toLowerCase() === nameInput.trim().toLowerCase()
+              )
+            ) {
+              setError("Name already taken.");
               return;
             }
             if (players.length >= MAX_PLAYERS) {
-              setError("Lobby is full");
+              setError("Lobby is full.");
               return;
             }
             const id = Math.random().toString(36).slice(2);
-            setPlayers([
-              ...players,
-              {
-                id,
-                name: nameInput.trim(),
-                ready: false,
-                isHost: false,
-              },
-            ]);
             setCurrentId(id);
+            // Emit event to join room on the server
+            socketRef.current?.emit("room:join", {
+              roomCode: joinCodeInput.trim(),
+              player: { id, name: nameInput.trim(), isHost: false },
+            });
             setStep("lobby");
             setError("");
           }}
@@ -178,19 +211,11 @@ function LobbyPage() {
   }
 
   // Step 4: Lobby
-  const handleReady = (id: string) => {
-    setPlayers((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, ready: !p.ready } : p))
-    );
-  };
-  const allReady =
-    players.length >= MIN_PLAYERS && players.every((p) => p.ready);
-
   const isCurrentUserHost = currentId === hostId;
 
   const handleStartGame = () => {
-    // Logic to start the game, e.g., navigate to game page
-    console.log("Game started with players:", players);
+    // Emit event to start the game
+    socketRef.current?.emit("game:start", roomCode);
   };
 
   return (
@@ -221,27 +246,16 @@ function LobbyPage() {
               {p.name}{" "}
               {p.isHost && <span style={{ color: "#007bff" }}>(Host)</span>}
             </span>
-            <span style={{ marginLeft: "auto" }}>
-              {p.id === currentId ? (
-                <button onClick={() => handleReady(p.id)}>
-                  {p.ready ? "Unready" : "Ready"}
-                </button>
-              ) : (
-                <span style={{ color: p.ready ? "green" : "red" }}>
-                  {p.ready ? "Ready" : "Not Ready"}
-                </span>
-              )}
-            </span>
           </li>
         ))}
       </ul>
       {isCurrentUserHost && (
         <button
           onClick={handleStartGame}
-          disabled={!allReady}
+          disabled={players.length < MIN_PLAYERS}
           style={{
             marginTop: "1rem",
-            backgroundColor: allReady ? "#28a745" : "#ccc",
+            backgroundColor: players.length >= MIN_PLAYERS ? "#28a745" : "#ccc",
             color: "#fff",
             padding: "0.5rem 1rem",
           }}
@@ -252,9 +266,7 @@ function LobbyPage() {
       <div style={{ marginTop: "1rem", fontSize: "0.9rem", color: "#555" }}>
         {players.length < MIN_PLAYERS
           ? `Waiting for at least ${MIN_PLAYERS} players to join...`
-          : allReady
-          ? "All players are ready!"
-          : "Waiting for players to be ready..."}
+          : "All players are ready!"}
       </div>
     </div>
   );
