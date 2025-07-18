@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import io from "socket.io-client";
-import type { Socket } from "socket.io-client";
+import io, { Socket } from "socket.io-client";
 
 const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 4;
@@ -29,7 +28,7 @@ function LobbyPage() {
   const [hostId, setHostId] = useState<string | null>(null);
 
   // Socket connection
-  const socketRef = useRef<Socket | null>(null);
+  const socketRef = useRef<typeof Socket | null>(null);
 
   useEffect(() => {
     if (!socketRef.current) {
@@ -53,6 +52,11 @@ function LobbyPage() {
 
     socket.on("room:host", (hostId: string) => {
       setHostId(hostId);
+    });
+
+    socket.on("game:started", () => {
+      // Redirect to game page or handle game start logic
+      console.log("Game started!");
     });
 
     // Cleanup on unmount
@@ -180,6 +184,7 @@ function LobbyPage() {
               setError("Name cannot be empty");
               return;
             }
+            // Check unique name on client side, but ideally this should be done on the server
             if (
               players.some(
                 (p) => p.name.toLowerCase() === nameInput.trim().toLowerCase()
