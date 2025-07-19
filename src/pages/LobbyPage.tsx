@@ -48,6 +48,7 @@ function LobbyPage() {
 
     socket.on("error", (message: string) => {
       setError(message);
+      setStep("choose")
     });
 
     socket.on("room:host", (hostId: string) => {
@@ -85,11 +86,20 @@ function LobbyPage() {
           onClick={() => {
             setRoomCode(generateRoomCode());
             setStep("create");
+            setError("");
           }}
         >
           Create Lobby
         </button>
-        <button onClick={() => setStep("join")}>Join Lobby</button>
+        <button
+            onClick={() => {
+                setStep("join");
+                setError("");
+            }}
+        >
+            Join Lobby
+        </button>
+          <div>{error && <div style={{ color: "red" }}>{error}</div>}</div>
       </div>
     );
   }
