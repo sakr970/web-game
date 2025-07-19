@@ -68,7 +68,6 @@ function CreateMultiplayer() {
 }
 function getPreviousState(currentState: Option): Option {
     switch (currentState) {
-        case 'chooseGame':
         case 'options':
             return 'home';
         case 'joinMultiplayer':
@@ -78,24 +77,15 @@ function getPreviousState(currentState: Option): Option {
         case 'multi':
             return 'chooseGame';
         default:
-            return 'home';
+            return 'chooseGame';
     }
 }
 
 function HomePage() {
-    const [selectedOption, setSelectedOption] = useState<Option>('home');
+    const [selectedOption, setSelectedOption] = useState<Option>('chooseGame');
 
     const renderContent = () => {
         switch (selectedOption) {
-            case 'home':
-                return (
-                    <button
-                        className="navButtonGreen"
-                        onClick={() => setSelectedOption('chooseGame')}
-                    >
-                        Start
-                    </button>
-                );
             case 'chooseGame':
                 return (
                     <ChooseGame
@@ -122,7 +112,7 @@ function HomePage() {
             <div className="grid menu gap1em">
                 {renderContent()}
 
-                {selectedOption !== 'home' && (
+                {selectedOption !== 'chooseGame' && (
                     <button
                         className="navButtonGrey"
                         onClick={() => setSelectedOption(getPreviousState(selectedOption))}
@@ -131,7 +121,7 @@ function HomePage() {
                     </button>
                 )}
 
-                {selectedOption === 'home' && (
+                {selectedOption === 'chooseGame' && (
                     <button
                         className="navButtonGrey"
                         onClick={() => setSelectedOption('options')}
