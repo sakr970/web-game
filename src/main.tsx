@@ -7,9 +7,12 @@ import HomePage from "./pages/HomePage.tsx";
 import LobbyPage from "./pages/LobbyPage.tsx";
 import GamePage from "./pages/GamePage.tsx";
 import ResultsPage from "./pages/ResultsPage.tsx";
+import { SelectedOptions } from './components/SelectedOptions.tsx';
+import Options from "./pages/Options.tsx";
 
 createRoot(document.getElementById('root')!).render(
     <StrictMode>
+        <SelectedOptions>
         <Router>
             <Routes>
                 <Route path="/" element={<LandingPage/>}/>
@@ -17,7 +20,9 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="/lobby" element={<LobbyPage/>}/>
                 <Route path="/game" element={<GamePage/>}/>
                 <Route path="/results" element={<ResultsPage/>}/>
+                <Route path="/options" element={<Options/>}/>
             </Routes>
         </Router>
+        </SelectedOptions>
     </StrictMode>
 )

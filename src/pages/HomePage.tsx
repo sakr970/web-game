@@ -1,26 +1,12 @@
 import "../styles/uniform.css";
-import { useState } from "react";
-
-function Options() {
-    return <div>List of options</div>;
-}
-
-function Multi({
-    setSelectedOption
-}: {
-    setSelectedOption: (option: Option) => void;
-}) {
-    return <>
-        <button className="navButtonGreen" onClick={() => setSelectedOption('joinMultiplayer')}>Join by Code</button>
-        <button className="navButtonGreen" onClick={() => setSelectedOption('createMultiplayer')}>Create Room</button>
-    </>
-}
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 
 function Solo() {
     return <input type="text" placeholder="Name" className="input" />;
 }
 
-type Option = 'home' | 'chooseGame' | 'solo' | 'multi' | 'options' | 'joinMultiplayer' | 'createMultiplayer';
+type Option = 'chooseGame' | 'solo' | 'multi' | 'options' | 'joinMultiplayer' | 'createMultiplayer';
 
 function ChooseGame({
     setSelectedOption
@@ -44,32 +30,10 @@ function ChooseGame({
         </>
     );
 }
-function JoinMultiplayer() {
-    return (
-        <>
-        <form method="post" className="grid gap1em">
-            <input type="text" placeholder="Room Name" className="input" />
-            <input type="text" placeholder="Name" className="input" />
-            <button type="submit" className="navButtonGreen">Join</button>
-        </form>
-        </>
-    );
-}
-function CreateMultiplayer() {
-    return (
-        <>
-        <form method="post" className="grid gap1em">
-            <input type="text" placeholder="Room Name" className="input" />
-            <input type="text" placeholder="Name" className="input"/>
-            <button type="submit" className="navButtonGreen">Create</button>
-        </form>
-        </>
-    );
-}
 function getPreviousState(currentState: Option): Option {
     switch (currentState) {
         case 'options':
-            return 'home';
+            return 'chooseGame';
         case 'joinMultiplayer':
         case 'createMultiplayer':
             return 'multi';
@@ -82,56 +46,55 @@ function getPreviousState(currentState: Option): Option {
 }
 
 function HomePage() {
-    const [selectedOption, setSelectedOption] = useState<Option>('chooseGame');
+  const navigate = useNavigate();
+  const [selectedOption, setSelectedOption] = useState<Option>('chooseGame');
 
-    const renderContent = () => {
-        switch (selectedOption) {
-            case 'chooseGame':
-                return (
-                    <ChooseGame
-                        setSelectedOption={setSelectedOption}
-                    />
-                );
-            case 'options':
-                return <Options />;
-            case 'solo':
-                return <Solo />;
-            case 'multi':
-                return <Multi setSelectedOption={setSelectedOption} />;
-            case 'joinMultiplayer':
-                return <JoinMultiplayer/>;
-            case 'createMultiplayer':
-                return <CreateMultiplayer />;
-            default:
-                return null;
-        }
-    };
+  useEffect(() => {
+    if (selectedOption === 'options') {
+      navigate("/options");
+    } else if (selectedOption === 'multi') {
+        navigate("/lobby");
+    }
+  }, [selectedOption, navigate]);
 
-    return (
-        <div className="w-full flexCenter">
-            <div className="grid menu gap1em">
-                {renderContent()}
+  const renderContent = () => {
+    switch (selectedOption) {
+      case 'chooseGame':
+        return <ChooseGame setSelectedOption={setSelectedOption} />;
+      case 'solo':
+        return <Solo />;
+      default:
+        return null;
+    }
+  };
 
-                {selectedOption !== 'chooseGame' && (
-                    <button
-                        className="navButtonGrey"
-                        onClick={() => setSelectedOption(getPreviousState(selectedOption))}
-                    >
-                        Back
-                    </button>
-                )}
+  return (
+    <div className="w-full flexCenter">
+      <div className="grid menu gap1em">
+        {renderContent()}
 
-                {selectedOption === 'chooseGame' && (
-                    <button
-                        className="navButtonGrey"
-                        onClick={() => setSelectedOption('options')}
-                    >
-                        Options
-                    </button>
-                )}
-            </div>
-        </div>
-    );
+        {selectedOption !== 'chooseGame' && (
+          <button
+            className="navButtonGrey"
+            onClick={() =>
+              setSelectedOption(getPreviousState(selectedOption))
+            }
+          >
+            Back
+          </button>
+        )}
+
+        {selectedOption === 'chooseGame' && (
+          <button
+            className="navButtonGrey"
+            onClick={() => setSelectedOption('options')}
+          >
+            Options
+          </button>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export default HomePage;
