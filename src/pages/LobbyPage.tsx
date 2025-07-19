@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import io, { Socket } from "socket.io-client";
 
 const MIN_PLAYERS = 2;
@@ -32,7 +32,7 @@ function LobbyPage() {
 
   useEffect(() => {
     if (!socketRef.current) {
-      socketRef.current = io("http://localhost:3000"); // Adjust the URL as needed
+      socketRef.current = io("http://localhost:5000"); // Adjust the URL as needed
     }
 
     const socket = socketRef.current;
