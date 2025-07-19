@@ -3,7 +3,12 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 
 function Solo() {
-    return <input type="text" placeholder="Name" className="input" />;
+    return (
+            <form method="post" className="grid gap1em">
+                <input type="text" placeholder="Name" className="input" />
+                <button type="submit" className="navButtonGreen">Start</button>
+            </form>
+    );
 }
 
 type Option = 'chooseGame' | 'solo' | 'multi' | 'options' | 'joinMultiplayer' | 'createMultiplayer';
