@@ -1,11 +1,6 @@
 import React, {useEffect, useState} from "react";
-import type {GameState} from "../pages/GamePage.tsx";
+import type {GameGrid, GameState} from "../types.ts";
 
-export interface GameGrid {
-    cellSize: number;
-    gridWidth: number;
-    gridHeight: number;
-}
 
 const Game: React.FC<GameGrid & GameState> = ({cellSize, gridWidth, gridHeight, players, score, isGameOver}) => {
 

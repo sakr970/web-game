@@ -1,13 +1,7 @@
 import Game from "../components/Game.tsx";
-import type { GameGrid } from "../components/Game.tsx";
 import React from "react";
-import type {Player} from "./LobbyPage.tsx";
+import type {GameGrid, GameState, Player} from "../types.ts";
 
-export interface GameState {
-    players: Player[];
-    score: number;
-    isGameOver: boolean;
-}
 
 const GamePage: React.FC = () => {
     // Define your props

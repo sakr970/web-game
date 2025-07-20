@@ -1,19 +1,10 @@
 import { useState, useEffect, useRef } from "react";
 import io, { Socket } from "socket.io-client";
+import type {Player} from "../types.ts";
+
 
 const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 4;
-
-export type Player = {
-    id: string;
-    name: string;
-    isHost: boolean;
-    length: number;
-    speed: number;
-    color: string;
-    posX: number;
-    posY: number;
-};
 
 function generateRoomCode() {
   // Always 6 digits, easy to type
