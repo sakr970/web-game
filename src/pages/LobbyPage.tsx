@@ -4,10 +4,15 @@ import io, { Socket } from "socket.io-client";
 const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 4;
 
-type Player = {
-  id: string;
-  name: string;
-  isHost: boolean;
+export type Player = {
+    id: string;
+    name: string;
+    isHost: boolean;
+    length: number;
+    speed: number;
+    color: string;
+    posX: number;
+    posY: number;
 };
 
 function generateRoomCode() {
