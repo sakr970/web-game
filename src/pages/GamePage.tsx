@@ -15,7 +15,20 @@ const GamePage: React.FC = () => {
         name: "Lettuce",
         length: 1,
         speed: 1,
-        color: "blue",
+        colorHead: "#ff0000",
+        colorBody: "#9b0000",
+        posX: 0,
+        posY: 0,
+        id: "",
+        isHost: false
+    }
+
+    const player2: Player = {
+        name: "John",
+        length: 1,
+        speed: 1,
+        colorHead: "#009dff",
+        colorBody: "#005a9b",
         posX: 0,
         posY: 0,
         id: "",
@@ -23,7 +36,7 @@ const GamePage: React.FC = () => {
     }
 
     const gameStateProps: GameState = {
-        players: [player1],
+        players: [player1, player2],
         isGameOver: false,
         score: 0,
 

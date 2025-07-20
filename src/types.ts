@@ -4,9 +4,12 @@ export type Player = {
     isHost: boolean;
     length: number;
     speed: number;
-    color: string;
+    colorHead: string;
+    colorBody: string;
     posX: number;
     posY: number;
+    direction: 'left' | 'right' | 'up' | 'down';
+    lifetime: number;
 };
 
 export interface GameState {
