@@ -51,31 +51,20 @@ io.on('connection', (socket) => {
         console.log(socket.userData.roomCode, id, name, isHost);
 
         const roomSocket = rooms.get(roomCode);
+        const currentRoomPlayers = getRoomUsersData(roomSocket);
 
         // Check room capacity
-        if (io.sockets.adapter.rooms.get(roomSocket)?.size >= MAX_ROOM_SIZE) {
+        if (currentRoomPlayers.length >= MAX_ROOM_SIZE) {
+            socket.emit('error', 'Room is full');
+            console.log('Room is full');
             return;
         }
 
         // Join the room
         socket.join(roomSocket);
 
-        // Notify other users in room
-        socket.to(roomSocket).emit('user:joined', {
-            name,
-            userId: socket.id,
-            message: `${name} joined the lobby`
-        });
-
-        // Send confirmation to joining user
-        socket.emit('player:update', {
-            sessionId: roomSocket,
-            message: `You joined ${roomSocket}`,
-            playerCount: io.sockets.adapter.rooms.get(roomSocket)?.size || 1
-        });
-
-        // Get all players in room and broadcast update
         const roomPlayers = getRoomUsersData(roomSocket);
+
         io.to(roomSocket).emit('player:update', roomPlayers);
 
         console.log('Room joined', roomPlayers);
@@ -96,12 +85,18 @@ io.on('connection', (socket) => {
 
         // Create room mapping
         rooms.set(roomCode, socket.id);
+
+        const roomPlayers = getRoomUsersData(socket.id);
+
+        socket.emit('player:update', roomPlayers);
         console.log('Room created');
     });
 
     // Handle disconnection
     socket.on('disconnect', () => {
-        // Check all rooms this socket was in
+        const roomSocket = rooms.get(socket.userData.roomCode);
+        const roomPlayers = getRoomUsersData(roomSocket);
+
         for (let sessionId of socket.rooms) {
             // Check if room is now empty
             const room = io.sockets.adapter.rooms.get(sessionId);
@@ -113,6 +108,7 @@ io.on('connection', (socket) => {
         }
 
         socket.userData.roomCode = undefined;
+        io.to(roomSocket).emit('player:update', roomPlayers);
     });
 });
 
