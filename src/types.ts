@@ -20,3 +20,10 @@ export interface GameGrid {
     gridWidth: number;
     gridHeight: number;
 }
+
+export interface PlayerCell {
+    index: number;
+    type: string;
+    player: string;
+    color: string;
+}

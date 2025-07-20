@@ -1,8 +1,62 @@
 import React, {useEffect, useState} from "react";
-import type {GameGrid, GameState} from "../types.ts";
+import type {GameGrid, GameState, PlayerCell} from "../types.ts";
 
 
-const Game: React.FC<GameGrid & GameState> = ({cellSize, gridWidth, gridHeight, players, score, isGameOver}) => {
+const Game: React.FC<GameGrid & GameState> = ({cellSize, gridWidth, gridHeight}) => {
+
+    const [playerCells, setSnakeSegments] = useState<Map<number, PlayerCell>>(new Map());
+
+    const coordinateToIndex = (x: number, y: number): number => {
+        return y * gridWidth + x;
+    };
+
+    // Add segment at specific coordinates
+    const addCellAt = (x: number, y: number, type: 'head' | 'body', player: string) => {
+        const index = coordinateToIndex(x, y);
+        const cell: PlayerCell = {
+            player,
+            index,
+            type,
+            color: type === 'head' ? '#0f0' : '#090'
+        };
+
+        setSnakeSegments(prev => {
+            const newMap = new Map(prev);
+            newMap.set(index, cell);  // Add to Map
+            return newMap;              // React re-renders grid!
+        });
+    };
+
+    // This function determines what each cell looks like
+    const getCellStyle = (index: number) => {
+        const baseStyle = {
+            width: `${cellSize}px`,
+            height: `${cellSize}px`,
+            backgroundColor: '#000'  // Default: black
+        };
+
+        // Check if this cell has a snake segment
+        if (playerCells.has(index)) {
+            const cell = playerCells.get(index)!;
+            return {
+                ...baseStyle,
+                backgroundColor: cell.color || '#0f0'
+            };
+        }
+
+        return baseStyle;
+    };
+
+    // Example: Add snake segments when component mounts
+    useEffect(() => {
+        // Add head at position (10, 5)
+        addCellAt(10, 5, 'head', 'Lettuce');
+
+        // Add body segments
+        addCellAt(9, 5, 'body', 'Lettuce');
+        addCellAt(8, 5, 'body', 'Lettuce');
+        addCellAt(7, 5, 'body', 'Lettuce');
+    }, []);
 
     const gridStyle = {
         display: 'grid',
@@ -11,63 +65,21 @@ const Game: React.FC<GameGrid & GameState> = ({cellSize, gridWidth, gridHeight, 
         gap: '1px'
     };
 
-    // Track which grid cells contain snake segments
-    const [snakeCells, setSnakeCells] = useState<Set<number>>(new Set());
-
-    // Convert coordinates to grid index
-    const coordinateToIndex = (x: number, y: number): number => {
-        return y * gridWidth + x;
-    };
-
-    // Add snake segment at position (x, y)
-    const addSnakeSegment = (x: number, y: number) => {
-        const index = coordinateToIndex(x, y);
-        setSnakeCells(prevSet => {
-            const newSet = new Set(prevSet);
-            newSet.add(index);
-            return newSet;
-        });
-    };
-
-    // Remove snake segment at position (x, y)
-    const removeSnakeSegment = (x: number, y: number) => {
-        const index = coordinateToIndex(x, y);
-        setSnakeCells(prevSet => {
-            const newSet = new Set(prevSet);
-            newSet.delete(index);
-            return newSet;
-        });
-    };
-
-    // Check if position has snake segment
-    const hasSnakeAt = (x: number, y: number): boolean => {
-        const index = coordinateToIndex(x, y);
-        return snakeCells.has(index);
-    };
-
-    // Example: snake at positions (5,3), (6,3), (7,3)
-    useEffect(() => {
-        addSnakeSegment(5, 3);
-        addSnakeSegment(6, 3);
-        addSnakeSegment(7, 3);
-        // snakeCells is now Set {53, 63, 73} (assuming gridWidth = 20)
-    }, []);
-
     return (
         <div style={gridStyle}>
-            {Array.from({length: gridWidth * gridHeight}).map((_, index) => {
-                const isSnake = snakeCells.has(index);
-                return (
-                    <div
-                        key={index}
-                        style={{
-                            width: cellSize,
-                            height: cellSize,
-                            backgroundColor: isSnake ? '#0f0' : '#000'  // Green if snake
-                        }}
-                    />
-                );
-            })}
+            {Array.from({ length: gridWidth * gridHeight }).map((_, index) => (
+                <div
+                    key={index}
+                    style={getCellStyle(index)}  // This checks the Map!
+                    className="cell"
+                    onClick={() => {
+                        // Example: Click to add body segment
+                        const x = index % gridWidth;
+                        const y = Math.floor(index / gridWidth);
+                        addCellAt(x, y, 'body', 'Lettuce');
+                    }}
+                />
+            ))}
         </div>
     );
 };
