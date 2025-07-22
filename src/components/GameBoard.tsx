@@ -1,8 +1,9 @@
 // Renders the grid and handles game logic
-import React, { use, useEffect, useState } from "react";
+import React, { useEffect, useMemo } from "react";
 import "../styles/GameBoard.css";
 import { useFruits } from "../hooks/useFruits";
 import type { Player } from "../types.ts";
+import type { Socket } from "socket.io-client";
 
 export type Fruit = { x: number; y: number; id: string };
 
@@ -11,7 +12,8 @@ export const GameBoard: React.FC<{
   gridWidth: number;
   gridHeight: number;
   cellSize: number;
-}> = ({ players, gridWidth, gridHeight, cellSize }) => {
+  socket?: Socket; // Optional socket for real-time updates
+}> = ({ players, gridWidth, gridHeight, cellSize, socket }) => {
   const occupied = useMemo(
     () =>
       new Set(
@@ -24,10 +26,12 @@ export const GameBoard: React.FC<{
       ),
     [players]
   );
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { fruits, setFruits, spawnInitialFruits, respawnFruit } = useFruits(
     gridWidth,
     gridHeight,
-    occupied
+    occupied,
+    socket
   );
 
   useEffect(() => {
@@ -45,30 +49,37 @@ export const GameBoard: React.FC<{
     return map;
   }, [players]);
 
+  const fruitMap = useMemo(() => {
+    const map = new Map<string, Fruit>();
+    fruits.forEach((f) => {
+      map.set(`${f.x},${f.y}`, f);
+    });
+    return map;
+  }, [fruits]);
+
   return (
     <div
       className="game-board"
       style={{
-        gridTemplateColumns: `repeat(${GRID_WIDTH}, ${CELL_SIZE}px)`,
-        gridTemplateRows: `repeat(${GRID_HEIGHT}, ${CELL_SIZE}px)`,
+        gridTemplateColumns: `repeat(${gridWidth}, ${cellSize}px)`,
+        gridTemplateRows: `repeat(${gridHeight}, ${cellSize}px)`,
       }}
     >
-      {Array.from({ length: GRID_WIDTH * GRID_HEIGHT }).map((_, index) => {
-        const x = index % GRID_WIDTH;
-        const y = Math.floor(index / GRID_WIDTH);
-        const player = players.find((p) => p.posX === x && p.posY === y);
-        const fruit = fruits.find((f) => f.x === x && f.y === y);
+      {Array.from({ length: gridWidth * gridHeight }).map((_, index) => {
+        const x = index % gridWidth;
+        const y = Math.floor(index / gridWidth);
+        const key = `${x},${y}`;
+        const player = playerMap.get(key);
+        const fruit = fruitMap.get(key);
         return (
-          <div key={index} className="cell">
-            {fruit && <div className="fruit" />}
-            {player && (
-              <div
-                className="snake-head"
-                style={{ backgroundColor: player.color }}
-                title={player.name}
-              />
-            )}
-          </div>
+          <div
+            key={key}
+            className={
+              "cell" +
+              (fruit ? " cell--fruit" : "") +
+              (player ? " cell--player" : "")
+            }
+          />
         );
       })}
     </div>
