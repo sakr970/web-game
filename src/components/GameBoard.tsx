@@ -1,37 +1,50 @@
 // Renders the grid and handles game logic
-import React, { useEffect, useState } from "react";
+import React, { use, useEffect, useState } from "react";
 import "../styles/GameBoard.css";
-import { getRandomEmptyCell } from "../utils/gridUtils";
+import { useFruits } from "../hooks/useFruits";
 import type { Player } from "../types.ts";
 
-const GRID_WIDTH = 30;
-const GRID_HEIGHT = 30;
-const CELL_SIZE = 20; //px
+export type Fruit = { x: number; y: number; id: string };
 
-type Fruit = { x: number; y: number; id: string };
+export const GameBoard: React.FC<{
+  players: Player[];
+  gridWidth: number;
+  gridHeight: number;
+  cellSize: number;
+}> = ({ players, gridWidth, gridHeight, cellSize }) => {
+  const occupied = useMemo(
+    () =>
+      new Set(
+        players.flatMap(
+          (p) =>
+            p.snakeBody?.map((seg) => `${seg.x},${seg.y}`) ?? [
+              `${p.posX},${p.posY}`,
+            ]
+        )
+      ),
+    [players]
+  );
+  const { fruits, setFruits, spawnInitialFruits, respawnFruit } = useFruits(
+    gridWidth,
+    gridHeight,
+    occupied
+  );
 
-export const GameBoard: React.FC<{ players: Player[] }> = ({ players }) => {
-  const [fruits, setFruits] = useState<Fruit[]>([]);
-
-  // Generate fruit positions at random empty cells
   useEffect(() => {
-    const spawnFruit = () => {
-      const occupied = new Set(players.map((p) => `${p.posX},${p.posY}`));
-      const cell = getRandomEmptyCell(GRID_WIDTH, GRID_HEIGHT, occupied);
-      if (cell) {
-        setFruits((prev) => [
-          ...prev,
-          { x: cell.x, y: cell.y, id: Math.random().toString(36).slice(2) },
-        ]);
-      }
-    };
-    // Spawn 10 fruits at start
-    for (let i = 0; i < 10; i++) {
-      spawnFruit();
-    }
+    spawnInitialFruits();
+  }, [spawnInitialFruits]);
+
+  // Memoize player and fruit lookups
+  const playerMap = useMemo(() => {
+    const map = new Map<string, Player>();
+    players.forEach((p) => {
+      (p.snakeBody ?? [{ x: p.posX, y: p.posY }]).forEach((seg) => {
+        map.set(`${seg.x},${seg.y}`, p);
+      });
+    });
+    return map;
   }, [players]);
 
-  // Render grid cells
   return (
     <div
       className="game-board"
