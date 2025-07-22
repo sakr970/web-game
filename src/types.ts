@@ -4,10 +4,11 @@ export type Player = {
   isHost: boolean;
   length: number;
   speed: number;
-  color: string;
+  colorHead: string;
+  colorBody: string;
   posX: number;
   posY: number;
-  snakeBody?: { x: number; y: number }[];
+  direction: "left" | "right" | "up" | "down";
 };
 
 export interface GameState {
@@ -23,8 +24,9 @@ export interface GameGrid {
 }
 
 export interface PlayerCell {
+  player: string;
+  lifetime: number;
   index: number;
   type: string;
-  player: string;
   color: string;
 }
