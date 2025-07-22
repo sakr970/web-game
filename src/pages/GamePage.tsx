@@ -13,26 +13,28 @@ const GamePage: React.FC = () => {
 
     const player1: Player = {
         name: "Lettuce",
-        length: 3,
-        speed: 1,
+        length: 10,
+        speed: 50,
         colorHead: "#ff0000",
         colorBody: "#9b0000",
         posX: 0,
         posY: 0,
         id: "",
-        isHost: false
+        isHost: false,
+        direction: "right"
     }
 
     const player2: Player = {
         name: "John",
-        length: 3,
-        speed: 1,
-        colorHead: "#009dff",
-        colorBody: "#005a9b",
+        length: 10,
+        speed: 50,
+        colorHead: "#ff0000",
+        colorBody: "#9b0000",
         posX: 0,
         posY: 0,
         id: "",
-        isHost: false
+        isHost: false,
+        direction: "left"
     }
 
     const gameStateProps: GameState = {

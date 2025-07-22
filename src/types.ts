@@ -9,8 +9,6 @@ export type Player = {
     posX: number;
     posY: number;
     direction: 'left' | 'right' | 'up' | 'down';
-    prevDirection: 'left' | 'right' | 'up' | 'down';
-    lifetime: number;
 };
 
 export interface GameState {
