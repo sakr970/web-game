@@ -13,7 +13,7 @@ const GamePage: React.FC = () => {
 
     const player1: Player = {
         name: "Lettuce",
-        length: 1,
+        length: 3,
         speed: 1,
         colorHead: "#ff0000",
         colorBody: "#9b0000",
@@ -25,7 +25,7 @@ const GamePage: React.FC = () => {
 
     const player2: Player = {
         name: "John",
-        length: 1,
+        length: 3,
         speed: 1,
         colorHead: "#009dff",
         colorBody: "#005a9b",

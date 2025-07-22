@@ -9,6 +9,7 @@ export type Player = {
     posX: number;
     posY: number;
     direction: 'left' | 'right' | 'up' | 'down';
+    prevDirection: 'left' | 'right' | 'up' | 'down';
     lifetime: number;
 };
 
@@ -25,8 +26,9 @@ export interface GameGrid {
 }
 
 export interface PlayerCell {
+    player: string;
+    lifetime: number;
     index: number;
     type: string;
-    player: string;
     color: string;
 }

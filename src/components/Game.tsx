@@ -4,7 +4,7 @@ import type {GameGrid, GameState, Player, PlayerCell} from "../types.ts";
 
 const Game: React.FC<GameGrid & GameState> = ({cellSize, gridWidth, gridHeight, players}) => {
 
-    const [playerCells, setSnakeSegments] = useState<Map<number, PlayerCell>>(new Map());
+    const [playerCells, setPlayerCells] = useState<Map<number, PlayerCell>>(new Map());
     const [isGameActive, setIsGameActive] = useState(true);
 
     // Example: Add snake segments when component mounts
@@ -14,11 +14,14 @@ const Game: React.FC<GameGrid & GameState> = ({cellSize, gridWidth, gridHeight, 
         players[0].posX = 10;
         players[0].posY = 5;
         players[0].direction = 'right';
+    }, []);
 
-        // Add body segments
-        addCellAt(9, 5, 'body', players[0]);
-        addCellAt(8, 5, 'body', players[0]);
-        addCellAt(7, 5, 'body', players[0]);
+    useEffect(() => {
+        const interval = setInterval(() => {
+            move(players[0].direction, players[0]);
+        }, 1000); // 1000ms = 1 second
+
+        return () => clearInterval(interval);
     }, []);
 
     useEffect(() => {
@@ -36,22 +39,38 @@ const Game: React.FC<GameGrid & GameState> = ({cellSize, gridWidth, gridHeight, 
                 case 'ArrowUp':
                 case 'w':
                 case 'W':
-                    move('up', player);
+                    if (areOppositeDirections('up', player.direction)) {
+                        player.direction = 'down';
+                    } else {
+                        player.direction = 'up';
+                    }
                     break;
                 case 'ArrowDown':
                 case 's':
                 case 'S':
-                    move('down', player);
+                    if (areOppositeDirections('down', player.direction)) {
+                        player.direction = 'up';
+                    } else {
+                        player.direction = 'down';
+                    }
                     break;
                 case 'ArrowLeft':
                 case 'a':
                 case 'A':
-                    move('left', player);
+                    if (areOppositeDirections('left', player.direction)) {
+                        player.direction = 'right';
+                    } else {
+                        player.direction = 'left';
+                    }
                     break;
                 case 'ArrowRight':
                 case 'd':
                 case 'D':
-                    move('right', player);
+                    if (areOppositeDirections('right', player.direction)) {
+                        player.direction = 'left';
+                    } else {
+                        player.direction = 'right';
+                    }
                     break;
                 case ' ':  // Spacebar
                     event.preventDefault();
@@ -83,12 +102,13 @@ const Game: React.FC<GameGrid & GameState> = ({cellSize, gridWidth, gridHeight, 
         if (type != 'nothing' && player) {
             const cell: PlayerCell = {
                 player: player.name,
+                lifetime: player.length,
                 index,
                 type,
                 color: type === 'head' ? player.colorHead : player.colorBody,
             };
 
-            setSnakeSegments(prev => {
+            setPlayerCells(prev => {
                 const newMap = new Map(prev);
                 newMap.set(index, cell);    // Add to Map
                 return newMap;              // React re-renders grid!
@@ -121,8 +141,10 @@ const Game: React.FC<GameGrid & GameState> = ({cellSize, gridWidth, gridHeight, 
         return true
     }
 
-    const move = ( direction: string, player: Player) => {
-        player.direction = direction;
+    const move = ( direction: 'up' | 'down' | 'left' | 'right', player: Player) => {
+        if (!areOppositeDirections(direction, player.direction)) {
+            player.direction = direction;
+        }
 
         if (canMove(player)) {
             addCellAt(player.posX, player.posY, 'body', player);
@@ -136,7 +158,30 @@ const Game: React.FC<GameGrid & GameState> = ({cellSize, gridWidth, gridHeight, 
 
             addCellAt(player.posX, player.posY, 'head', player);
         }
+
+        decrementCellLifetime()
     }
+
+    const decrementCellLifetime = () => {
+        setPlayerCells(prevCells => {
+            const newMap = new Map<number, PlayerCell>();
+
+            for (const [index, cell] of prevCells) {
+                if (cell.lifetime > 0) {
+                    newMap.set(index, { ...cell, lifetime: cell.lifetime - 1 });
+                }
+            }
+
+            return newMap;
+        });
+    }
+
+    const areOppositeDirections = (dir1: string, dir2: string): boolean => {
+        return (dir1 === 'left' && dir2 === 'right') ||
+            (dir1 === 'right' && dir2 === 'left') ||
+            (dir1 === 'up' && dir2 === 'down') ||
+            (dir1 === 'down' && dir2 === 'up');
+    };
 
 
 
