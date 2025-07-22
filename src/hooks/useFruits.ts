@@ -8,7 +8,7 @@ export function useFruits(
   gridWidth: number,
   gridHeight: number,
   occupied: Set<string>,
-  socket?: Socket, // Replace with actual socket type if available
+  socket?: Socket,
   initialCount = 10
 ) {
   const [fruits, setFruits] = useState<Fruit[]>([]);

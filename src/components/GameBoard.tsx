@@ -1,11 +1,8 @@
-// Renders the grid and handles game logic
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect, useMemo, useCallback, useState } from "react";
 import "../styles/GameBoard.css";
 import { useFruits } from "../hooks/useFruits";
-import type { Player } from "../types.ts";
+import type { Player, GameEnviroment, Fruit } from "../types.ts";
 import type { Socket } from "socket.io-client";
-
-export type Fruit = { x: number; y: number; id: string };
 
 export const GameBoard: React.FC<{
   players: Player[];
