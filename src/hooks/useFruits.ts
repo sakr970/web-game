@@ -1,73 +1,126 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import { getRandomEmptyCell } from "../utils/gridUtils.ts";
-import type { Socket } from "socket.io-client";
+import type { Fruit } from "../types.ts";
 
-type Fruit = { x: number; y: number; id: string };
+interface UseFruitsProps {
+  gridWidth: number;
+  gridHeight: number;
+  occupiedCells: Set<string>;
+  maxFruits: number;
+  minFruits: number;
+}
 
-export function useFruits(
-  gridWidth: number,
-  gridHeight: number,
-  occupied: Set<string>,
-  socket?: Socket,
-  initialCount = 10
-) {
+export function useFruits({
+  gridWidth,
+  gridHeight,
+  occupiedCells,
+  maxFruits,
+  minFruits,
+}: UseFruitsProps) {
   const [fruits, setFruits] = useState<Fruit[]>([]);
 
-  // Spawn initial fruits
-  const spawnInitialFruits = useCallback(() => {
-    const newFruits: Fruit[] = [];
-    for (let i = 0; i < initialCount; i++) {
-      const cell = getRandomEmptyCell(gridWidth, gridHeight, occupied);
-      if (cell) {
-        newFruits.push({ ...cell, id: Math.random().toString(36).slice(2) });
-        occupied.add(`${cell.x},${cell.y}`);
+  // Fruit spawning logic
+  const fruitTypes = useMemo(() => {
+    return [
+      { type: "normal" as const, probability: 0.9, points: 1 },
+      { type: "bonus" as const, probability: 0.1, points: 3 },
+    ];
+  }, []);
+
+  // Generate a random fruit based on type probabilities
+  const generateRandomFruit = useCallback(() => {
+    const random = Math.random();
+    let cumulativeProbability = 0;
+
+    for (const fruitType of fruitTypes) {
+      cumulativeProbability += fruitType.probability;
+      if (random < cumulativeProbability) {
+        return fruitType;
       }
     }
-    setFruits(newFruits);
+    return fruitTypes[0]; // Fallback to the first type if something goes wrong
+  }, [fruitTypes]);
 
-    // Sync with server
-    if (socket) {
-      socket.emit("fruits-spawn", newFruits);
-    }
-  }, [gridWidth, gridHeight, occupied, initialCount, socket]);
+  const spawnFruit = useCallback(() => {
+    if (fruits.length >= maxFruits) return null;
 
-  // Respawn fruit after one is eaten
-  const respawnFruit = useCallback(() => {
-    const cell = getRandomEmptyCell(gridWidth, gridHeight, occupied);
+    // Create dynamic occupied set to avoid conflicts
+    const currentOccupied = new Set(occupiedCells);
+    fruits.forEach((fruit) => {
+      currentOccupied.add(`${fruit.x},${fruit.y}`);
+    });
+
+    const cell = getRandomEmptyCell(gridWidth, gridHeight, currentOccupied);
+
     if (cell) {
+      const fruitType = generateRandomFruit();
       const newFruit: Fruit = {
-        ...cell,
-        id: Math.random().toString(36).slice(2),
+        id: `fruit_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+        x: cell.x,
+        y: cell.y,
+        type: fruitType.type,
+        points: fruitType.points,
+        spawnTime: Date.now(),
       };
       setFruits((prev) => [...prev, newFruit]);
+    }
 
-      // Sync with server
-      if (socket) {
-        socket.emit("fruit-respawn", newFruit);
+    return null;
+  }, [
+    gridWidth,
+    gridHeight,
+    occupiedCells,
+    fruits,
+    maxFruits,
+    generateRandomFruit,
+    // socket,
+  ]);
+
+  // Remove fruit by ID
+  const removeFruit = useCallback((fruitId: string) => {
+    setFruits((prev) => prev.filter((fruit) => fruit.id !== fruitId));
+  }, []);
+
+  // Maintain fruit count
+  const maintainFruitCount = useCallback(() => {
+    const currentCount = fruits.length;
+    if (currentCount < minFruits) {
+      const needed = minFruits - currentCount;
+      for (let i = 0; i < needed; i++) {
+        setTimeout(() => spawnFruit(), 1000 * i); // Staggered spawn
       }
     }
-  }, [gridWidth, gridHeight, occupied, socket]);
+  }, [fruits, minFruits, spawnFruit]);
 
-  // Listen for server updates
+  // Auto-maintain fruit count
   useEffect(() => {
-    if (!socket) return;
+    const interval = setInterval(() => {
+      maintainFruitCount();
+    }, 2000); // Check every 2 seconds
 
-    socket.on("fruit-eaten", (fruitId: string) => {
-      setFruits((prev) => prev.filter((f) => f.id !== fruitId));
-    });
-
-    socket.on("fruit-respawn", (newFruit: Fruit) => {
-      setFruits((prev) => [...prev, newFruit]);
-    });
-
-    return () => {
-      socket.off("fruit-eaten");
-      socket.off("fruit-respawn");
-    };
-  }, [socket]);
+    return () => clearInterval(interval);
+  }, [maintainFruitCount]);
 
   // Remove fruit when eaten
-  //TODO: Implement logic to remove fruit when eaten by a player
+  const checkFruitCollision = useCallback(
+    (x: number, y: number) => {
+      const fruit = fruits.find((f) => f.x === x && f.y === y);
+      if (fruit) {
+        removeFruit(fruit.id);
+        // Spawn replacement fruit after delay
+        setTimeout(() => spawnFruit(), 500);
+        return fruit;
+      }
+      return null;
+    },
+    [fruits, removeFruit, spawnFruit]
+  );
 
-  return { fruits, setFruits, spawnInitialFruits, respawnFruit };
+  return {
+    fruits,
+    spawnFruit,
+    removeFruit,
+    maintainFruitCount,
+    checkFruitCollision,
+  };
 }

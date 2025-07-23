@@ -1,3 +1,5 @@
+export type Position = { x: number; y: number };
+
 export type Player = {
   id: string;
   name: string;
@@ -9,6 +11,10 @@ export type Player = {
   posX: number;
   posY: number;
   direction: "left" | "right" | "up" | "down";
+  snakeBody: Position[];
+  score: number;
+  isAlive: boolean;
+  isHead: boolean;
 };
 
 export type Fruit = {
@@ -27,6 +33,7 @@ export type GameEnviroment = {
   gameMode: "easy" | "hard";
   maxFruits: number;
   minFruits: number;
+  obstacles: Position[]; // For hard mode
 };
 
 export type GameState = {
