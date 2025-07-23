@@ -1,0 +1,268 @@
+.game-board-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem;
+  background: linear-gradient(135deg, #222, #444);
+  min-height: 100vh;
+  color: white;
+}
+
+.game-environment-grid {
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(10px);
+  border-radius: 12px;
+  padding: 1rem 2rem;
+  margin-bottom: 1rem;
+}
+
+.environment-stats {
+  display: flex;
+  gap: 2rem;
+  align-items: center;
+  font-weight: 600;
+}
+
+.environment-stats span {
+  padding: 0.5rem 1rem;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  font-size: 0.9rem;
+}
+
+.grid-size {
+  color: #4caf50;
+}
+
+.game-mode {
+  color: #ff9800;
+}
+
+.fruit-count {
+  color: #e91e63;
+}
+
+.game-board {
+  display: grid;
+  gap: 1px;
+  background: #2a2a3e;
+  border: 3px solid #4a4a6a;
+  border-radius: 8px;
+  padding: 3px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3),
+    inset 0 0 20px rgba(255, 255, 255, 0.05);
+}
+
+.cell {
+  background: #1e1e2e;
+  transition: all 0.2s ease;
+  border-radius: 1px;
+  position: relative;
+  overflow: hidden;
+}
+
+.cell:hover {
+  background: #2a2a3e;
+}
+
+/* Wall cells */
+.cell--wall {
+  background: #4a4a6a;
+  border: 1px solid #5a5a7a;
+}
+
+/* Obstacle cells (hard mode) */
+.cell--obstacle {
+  background: #8b4513;
+  border: 2px solid #a0522d;
+  border-radius: 3px;
+}
+
+.cell--obstacle::before {
+  content: "⬛";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 0.7em;
+  color: #d2691e;
+}
+
+/* Snake cells */
+.cell--snake {
+  border-radius: 2px;
+  box-shadow: inset 0 0 3px rgba(255, 255, 255, 0.3);
+}
+
+.cell--head {
+  border-radius: 50%;
+  box-shadow: inset 0 0 5px rgba(255, 255, 255, 0.5),
+    0 0 8px rgba(255, 255, 255, 0.3);
+  animation: pulse-head 1.5s infinite;
+}
+
+@keyframes pulse-head {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+/* Fruit cells */
+.cell--fruit {
+  border-radius: 50%;
+  position: relative;
+  overflow: visible;
+}
+
+.cell--fruit::before {
+  content: "";
+  position: absolute;
+  top: 10%;
+  left: 10%;
+  right: 10%;
+  bottom: 10%;
+  border-radius: 50%;
+  animation: fruit-glow 2s infinite;
+}
+
+.cell--fruit-normal {
+  background: radial-gradient(circle, #ff4444 0%, #cc1111 100%);
+}
+
+.cell--fruit-normal::before {
+  background: radial-gradient(circle, #ff6666 0%, #ff4444 100%);
+  box-shadow: 0 0 10px #ff4444;
+}
+
+.cell--fruit-bonus {
+  background: radial-gradient(circle, #ffaa00 0%, #cc7700 100%);
+  animation: fruit-pulse 1.5s infinite;
+}
+
+.cell--fruit-bonus::before {
+  background: radial-gradient(circle, #ffcc44 0%, #ffaa00 100%);
+  box-shadow: 0 0 15px #ffaa00;
+}
+
+.cell--fruit-special {
+  background: radial-gradient(circle, #aa44ff 0%, #7711cc 100%);
+  animation: fruit-special 1s infinite;
+}
+
+.cell--fruit-special::before {
+  background: radial-gradient(circle, #cc66ff 0%, #aa44ff 100%);
+  box-shadow: 0 0 20px #aa44ff;
+}
+
+@keyframes fruit-glow {
+  0%,
+  100% {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+@keyframes fruit-pulse {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+  50% {
+    transform: scale(1.15) rotate(180deg);
+  }
+}
+
+@keyframes fruit-special {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+    filter: hue-rotate(0deg);
+  }
+  25% {
+    transform: scale(1.2) rotate(90deg);
+    filter: hue-rotate(90deg);
+  }
+  50% {
+    transform: scale(1.1) rotate(180deg);
+    filter: hue-rotate(180deg);
+  }
+  75% {
+    transform: scale(1.2) rotate(270deg);
+    filter: hue-rotate(270deg);
+  }
+}
+
+/* Game Legend */
+.game-legend {
+  display: flex;
+  gap: 1.5rem;
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(10px);
+  border-radius: 12px;
+  padding: 1rem;
+  margin-top: 1rem;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.legend-color {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .game-board-container {
+    padding: 0.5rem;
+  }
+
+  .environment-stats {
+    flex-direction: column;
+    gap: 0.5rem;
+    text-align: center;
+  }
+
+  .game-legend {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 1rem;
+  }
+}
+
+@media (max-height: 600px) {
+  .game-board-container {
+    gap: 0.5rem;
+    padding: 0.25rem;
+  }
+
+  .game-environment-info {
+    padding: 0.5rem 1rem;
+  }
+}
+
+/* High DPI displays */
+@media (-webkit-min-device-pixel-ratio: 2), (min-resolution: 192dpi) {
+  .cell {
+    border-radius: 2px;
+  }
+
+  .cell--fruit {
+    border-radius: 50%;
+  }
+}

@@ -1,12 +1,26 @@
-import React, { useCallback, useEffect, useRef } from "react";
-import type { GameGrid, GameState, Player, PlayerCell } from "../types.ts";
+import React, {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useMemo,
+} from "react";
+import type {
+  GameGrid,
+  GameState,
+  Player,
+  PlayerCell,
+  Fruit,
+} from "../types.ts";
 import CellTracker from "../utils/CellTracker.tsx";
+import { getRandomEmptyCell } from "../utils/gridUtils.ts";
 
 const Game: React.FC<GameGrid & GameState> = ({
   cellSize,
   gridWidth,
   gridHeight,
   players,
+  environment,
 }) => {
   const gridRef = useRef<HTMLDivElement>(null);
   const cellsRef = useRef<HTMLDivElement[]>([]);
@@ -16,7 +30,69 @@ const Game: React.FC<GameGrid & GameState> = ({
   const isGameActiveRef = useRef(true);
   const playersRef = useRef(players);
   const moveCounterRef = useRef(0);
-  // Removed speedRef - now using player.speed directly
+
+  // Fruit system state
+  const [fruits, setFruits] = useState<Fruit[]>([]);
+
+  // Responsive grid sizing
+  const [responsiveSize, setResponsiveSize] = useState({
+    cellSize: cellSize,
+    actualGridWidth: gridWidth,
+    actualGridHeight: gridHeight,
+  });
+
+  // Current player (the one controlling from this client)
+  const currentPlayerId =
+    localStorage.getItem("currentPlayerId") || players[0]?.id;
+
+  // Calculate responsive grid size based on viewport
+  useEffect(() => {
+    const calculateResponsiveSize = () => {
+      const viewportWidth = window.innerWidth;
+      const viewportHeight = window.innerHeight;
+
+      // Reserve space for UI elements (header, padding, etc.)
+      const availableWidth = viewportWidth * 0.95;
+      const availableHeight = viewportHeight * 0.8; // Leave space for game info
+
+      // Calculate optimal cell size that fits both dimensions
+      const maxCellWidth = Math.floor(availableWidth / gridWidth);
+      const maxCellHeight = Math.floor(availableHeight / gridHeight);
+      const optimalCellSize = Math.min(maxCellWidth, maxCellHeight, 20); // Max 20px
+
+      setResponsiveSize({
+        cellSize: Math.max(optimalCellSize, 8), // Min 8px
+        actualGridWidth: gridWidth,
+        actualGridHeight: gridHeight,
+      });
+    };
+
+    calculateResponsiveSize();
+    window.addEventListener("resize", calculateResponsiveSize);
+
+    return () => window.removeEventListener("resize", calculateResponsiveSize);
+  }, [gridWidth, gridHeight]);
+
+  // Calculate occupied cells for fruit spawning
+  const occupiedCells = useMemo(() => {
+    const occupied = new Set<string>();
+    players.forEach((player) => {
+      if (player.isAlive && player.snakeBody) {
+        player.snakeBody.forEach((segment) => {
+          occupied.add(`${segment.x},${segment.y}`);
+        });
+      } else {
+        occupied.add(`${player.posX},${player.posY}`);
+      }
+    });
+    // Add obstacles if hard mode
+    if (environment.gameMode === "hard" && environment.obstacles) {
+      environment.obstacles.forEach((obstacle) => {
+        occupied.add(`${obstacle.x},${obstacle.y}`);
+      });
+    }
+    return occupied;
+  }, [players, environment]);
 
   // Update players ref when props change
   useEffect(() => {
@@ -25,10 +101,58 @@ const Game: React.FC<GameGrid & GameState> = ({
 
   const coordinateToIndex = useCallback(
     (x: number, y: number): number => {
-      return y * gridWidth + x;
+      return y * responsiveSize.actualGridWidth + x;
     },
-    [gridWidth]
+    [responsiveSize.actualGridWidth]
   );
+
+  // Fruit management functions
+  const spawnFruit = useCallback(() => {
+    if (fruits.length >= environment.maxFruits) return;
+
+    const cell = getRandomEmptyCell(gridWidth, gridHeight, occupiedCells);
+    if (cell) {
+      const fruitType = Math.random() < 0.1 ? "bonus" : "normal";
+      const newFruit: Fruit = {
+        id: `fruit_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+        x: cell.x,
+        y: cell.y,
+        type: fruitType,
+        points: fruitType === "bonus" ? 3 : 1,
+        spawnTime: Date.now(),
+      };
+      setFruits((prev) => [...prev, newFruit]);
+    }
+  }, [
+    fruits.length,
+    environment.maxFruits,
+    gridWidth,
+    gridHeight,
+    occupiedCells,
+  ]);
+
+  const checkFruitCollision = useCallback(
+    (x: number, y: number) => {
+      const fruit = fruits.find((f) => f.x === x && f.y === y);
+      if (fruit) {
+        setFruits((prev) => prev.filter((f) => f.id !== fruit.id));
+        // Spawn replacement fruit
+        setTimeout(() => spawnFruit(), 500);
+        return fruit;
+      }
+      return null;
+    },
+    [fruits, spawnFruit]
+  );
+
+  // Initialize fruits
+  useEffect(() => {
+    if (fruits.length < environment.minFruits) {
+      for (let i = 0; i < environment.minFruits; i++) {
+        setTimeout(() => spawnFruit(), i * 200);
+      }
+    }
+  }, [fruits.length, environment.minFruits, spawnFruit]);
 
   // React re-rendering:
   // <div style={{backgroundColor: cell?.color || '#000'}} />
@@ -38,14 +162,49 @@ const Game: React.FC<GameGrid & GameState> = ({
 
   // React Way: Virtual DOM diffing → reconciliation → DOM update
   // Direct Way: Immediate DOM style change
-  const updateCellDOM = useCallback((index: number) => {
-    const cell = trackerRef.current.getCell(index);
-    const domCell = cellsRef.current[index];
+  const updateCellDOM = useCallback(
+    (index: number) => {
+      const cell = trackerRef.current.getCell(index);
+      const domCell = cellsRef.current[index];
 
-    if (domCell) {
-      domCell.style.backgroundColor = cell ? cell.color : "#000";
+      if (domCell) {
+        // Check if there's a fruit at this position
+        const x = index % responsiveSize.actualGridWidth;
+        const y = Math.floor(index / responsiveSize.actualGridWidth);
+        const fruit = fruits.find((f) => f.x === x && f.y === y);
+
+        if (fruit) {
+          domCell.style.backgroundColor =
+            fruit.type === "bonus" ? "#FFD700" : "#FF4444";
+          domCell.style.borderRadius = "50%";
+        } else if (cell) {
+          domCell.style.backgroundColor = cell.color;
+          domCell.style.borderRadius = cell.type === "head" ? "50%" : "2px";
+        } else {
+          domCell.style.backgroundColor = "#000";
+          domCell.style.borderRadius = "0px";
+        }
+      }
+    },
+    [responsiveSize.actualGridWidth, fruits]
+  );
+
+  // Update DOM when fruits change
+  useEffect(() => {
+    // Re-render all cells to show/hide fruits
+    for (
+      let i = 0;
+      i < responsiveSize.actualGridWidth * responsiveSize.actualGridHeight;
+      i++
+    ) {
+      updateCellDOM(i);
     }
-  }, []);
+  }, [
+    fruits,
+    responsiveSize.actualGridWidth,
+    responsiveSize.actualGridHeight,
+    updateCellDOM,
+  ]);
 
   const addCellAt = useCallback(
     (
@@ -59,7 +218,7 @@ const Game: React.FC<GameGrid & GameState> = ({
       const index = coordinateToIndex(x, y);
       const cell: PlayerCell = {
         player: player.name,
-        lifetime: player.length,
+        lifetime: 9999, // High value since we manage snake body manually
         index,
         type,
         color: type === "head" ? player.colorHead : player.colorBody,
@@ -84,20 +243,38 @@ const Game: React.FC<GameGrid & GameState> = ({
         (player.direction === "up" ? -1 : player.direction === "down" ? 1 : 0);
 
       // Check boundaries
-      if (nextX < 0 || nextX >= gridWidth || nextY < 0 || nextY >= gridHeight) {
+      if (
+        nextX < 0 ||
+        nextX >= responsiveSize.actualGridWidth ||
+        nextY < 0 ||
+        nextY >= responsiveSize.actualGridHeight
+      ) {
         return false;
       }
 
-      // Check self-collision
-      const nextIndex = coordinateToIndex(nextX, nextY);
-      const cellAtNext = trackerRef.current.getCell(nextIndex);
-      if (cellAtNext && cellAtNext.type === "body") {
+      // Check self-collision by checking against actual snake body
+      const wouldCollideWithSelf = player.snakeBody.some(
+        (segment) => segment.x === nextX && segment.y === nextY
+      );
+      if (wouldCollideWithSelf) {
         return false;
+      }
+
+      // Check collision with other players
+      for (const otherPlayer of playersRef.current) {
+        if (otherPlayer.id !== player.id && otherPlayer.isAlive) {
+          const collisionWithOther = otherPlayer.snakeBody.some(
+            (segment) => segment.x === nextX && segment.y === nextY
+          );
+          if (collisionWithOther) {
+            return false;
+          }
+        }
       }
 
       return true;
     },
-    [gridWidth, gridHeight, coordinateToIndex]
+    [responsiveSize.actualGridWidth, responsiveSize.actualGridHeight]
   );
 
   const move = useCallback(
@@ -107,10 +284,7 @@ const Game: React.FC<GameGrid & GameState> = ({
         return;
       }
 
-      // Add body segment at current position
-      addCellAt(player.posX, player.posY, "body", player);
-
-      // Move player
+      // Move player head to new position
       switch (player.direction) {
         case "left":
           player.posX -= 1;
@@ -126,32 +300,62 @@ const Game: React.FC<GameGrid & GameState> = ({
           break;
       }
 
-      // Add head at new position
-      addCellAt(player.posX, player.posY, "head", player);
+      // Check fruit collision and grow snake if fruit eaten
+      const eatenFruit = checkFruitCollision(player.posX, player.posY);
+      if (eatenFruit) {
+        player.score += eatenFruit.points;
+        player.length += 1;
+      }
 
-      // Update lifetimes
-      trackerRef.current.updateLifetimes();
+      // Update snake body array: add new head position
+      player.snakeBody.unshift({ x: player.posX, y: player.posY });
+
+      // Remove tail if snake didn't grow (no fruit eaten)
+      let removedTail = null;
+      if (!eatenFruit && player.snakeBody.length > player.length) {
+        removedTail = player.snakeBody.pop();
+      }
+
+      // Clear the old tail position from the grid if it was removed
+      if (removedTail) {
+        const tailIndex = coordinateToIndex(removedTail.x, removedTail.y);
+        trackerRef.current.setCell(tailIndex, null);
+      }
+
+      // Re-render the entire snake body to ensure no loose parts
+      player.snakeBody.forEach((segment, index) => {
+        const type = index === 0 ? "head" : "body";
+        addCellAt(segment.x, segment.y, type, player);
+      });
 
       // Update only changed cells in the DOM
       const changedIndices = trackerRef.current.getChangedIndices();
       changedIndices.forEach((index) => updateCellDOM(index));
     },
-    [canMove, addCellAt, updateCellDOM]
+    [canMove, addCellAt, updateCellDOM, checkFruitCollision, coordinateToIndex]
   );
 
-  // Initialize snake
+  // Initialize all snakes
   useEffect(() => {
-    const player = playersRef.current[0];
-    player.posX = 10;
-    player.posY = 5;
-    // Use player's speed if not set, default to 100ms
-    if (!player.speed) player.speed = 100;
-    addCellAt(10, 5, "head", player);
+    playersRef.current.forEach((player) => {
+      if (player.isAlive) {
+        // Initialize snake body
+        player.snakeBody.forEach((segment, index) => {
+          const type = index === 0 ? "head" : "body";
+          addCellAt(segment.x, segment.y, type, player);
+        });
+
+        // Set default speed if not set
+        if (!player.speed) {
+          player.speed = environment.gameMode === "hard" ? 100 : 150;
+        }
+      }
+    });
 
     // Initial render
     const changedIndices = trackerRef.current.getChangedIndices();
     changedIndices.forEach((index) => updateCellDOM(index));
-  }, [addCellAt, updateCellDOM]);
+  }, [addCellAt, updateCellDOM, environment.gameMode]);
 
   // Optimized game loop
   const gameLoop = useCallback(
@@ -161,13 +365,21 @@ const Game: React.FC<GameGrid & GameState> = ({
       const deltaTime = timestamp - lastTimeRef.current;
       moveCounterRef.current += deltaTime;
 
-      // Get the current player and their speed
-      const player = playersRef.current[0];
-      const playerSpeed = player.speed || 100; // Default to 100ms if not set
+      // Move all players based on their individual speeds
+      playersRef.current.forEach((player) => {
+        if (player.isAlive) {
+          const playerSpeed = player.speed || 150; // Default speed
 
-      // Move snake at player-specific speed
-      if (moveCounterRef.current >= playerSpeed) {
-        move(player);
+          // Each player has their own movement timing
+          if (moveCounterRef.current >= playerSpeed) {
+            move(player);
+          }
+        }
+      });
+
+      // Reset counter after moving
+      if (moveCounterRef.current >= 150) {
+        // Use minimum speed as base
         moveCounterRef.current = 0;
       }
 
@@ -192,8 +404,13 @@ const Game: React.FC<GameGrid & GameState> = ({
   // Keyboard controls
   useEffect(() => {
     const handleKeyPress = (event: KeyboardEvent) => {
-      const player = playersRef.current[0];
-      const prevDirection = player.direction;
+      // Find current player
+      const currentPlayer = playersRef.current.find(
+        (p) => p.id === currentPlayerId
+      );
+      if (!currentPlayer) return;
+
+      const prevDirection = currentPlayer.direction;
 
       if (
         [
@@ -214,19 +431,19 @@ const Game: React.FC<GameGrid & GameState> = ({
       switch (event.key.toLowerCase()) {
         case "arrowup":
         case "w":
-          if (prevDirection !== "down") player.direction = "up";
+          if (prevDirection !== "down") currentPlayer.direction = "up";
           break;
         case "arrowdown":
         case "s":
-          if (prevDirection !== "up") player.direction = "down";
+          if (prevDirection !== "up") currentPlayer.direction = "down";
           break;
         case "arrowleft":
         case "a":
-          if (prevDirection !== "right") player.direction = "left";
+          if (prevDirection !== "right") currentPlayer.direction = "left";
           break;
         case "arrowright":
         case "d":
-          if (prevDirection !== "left") player.direction = "right";
+          if (prevDirection !== "left") currentPlayer.direction = "right";
           break;
         case " ":
           isGameActiveRef.current = !isGameActiveRef.current;
@@ -242,24 +459,29 @@ const Game: React.FC<GameGrid & GameState> = ({
     };
     document.addEventListener("keydown", handleKeyPress);
     return () => document.removeEventListener("keydown", handleKeyPress);
-  }, [gameLoop]);
+  }, [gameLoop, currentPlayerId]);
 
   const gridStyle: React.CSSProperties = {
     display: "grid",
-    gridTemplateColumns: `repeat(${gridWidth}, ${cellSize}px)`,
-    gridTemplateRows: `repeat(${gridHeight}, ${cellSize}px)`,
-    gap: "1px",
-    backgroundColor: "#333",
+    gridTemplateColumns: `repeat(${gridWidth}, ${responsiveSize.cellSize}px)`,
+    gridTemplateRows: `repeat(${gridHeight}, ${responsiveSize.cellSize}px)`,
+    gap: "0px", // Remove grid lines
+    backgroundColor: "#111", // Dark background
+    border: "2px solid #333",
+    borderRadius: "8px",
+    overflow: "hidden",
   };
 
   const cellStyle: React.CSSProperties = {
-    width: `${cellSize}px`,
-    height: `${cellSize}px`,
+    width: `${responsiveSize.cellSize}px`,
+    height: `${responsiveSize.cellSize}px`,
     backgroundColor: "#000",
+    border: "none", // Remove cell borders for clean look
   };
 
-  // Get current player for display
-  const currentPlayer = players[0];
+  //   // Get current player for display
+  //   const currentPlayer =
+  //     players.find((p) => p.id === currentPlayerId) || players[0];
 
   return (
     <div className="game-container">
@@ -267,14 +489,54 @@ const Game: React.FC<GameGrid & GameState> = ({
         className="game-info"
         style={{ marginBottom: "10px", color: "#fff" }}
       >
-        <p>
-          Player: {currentPlayer.name} | Speed: {currentPlayer.speed}ms |
-          Length: {currentPlayer.length}
-        </p>
-        <p>Controls: Arrow Keys/WASD to move, Space to pause</p>
+        {/* Players status */}
+        <div
+          className="players-status"
+          style={{ display: "flex", gap: "1rem", marginBottom: "0.5rem" }}
+        >
+          {players.map((player) => (
+            <div
+              key={player.id}
+              style={{
+                padding: "0.5rem",
+                backgroundColor:
+                  player.id === currentPlayerId
+                    ? "rgba(255,255,255,0.2)"
+                    : "rgba(255,255,255,0.1)",
+                borderRadius: "4px",
+                border:
+                  player.id === currentPlayerId
+                    ? "2px solid #4CAF50"
+                    : "1px solid transparent",
+              }}
+            >
+              <div style={{ color: player.colorHead, fontWeight: "bold" }}>
+                {player.name} {player.id === currentPlayerId && "(You)"}
+              </div>
+              <div style={{ fontSize: "0.8rem" }}>
+                Score: {player.score} | Length: {player.length}
+                {!player.isAlive && (
+                  <span style={{ color: "#ff4444" }}> - ELIMINATED</span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Game info */}
+        <div style={{ fontSize: "0.9rem", opacity: 0.8 }}>
+          <span>Game Mode: {environment.gameMode} | </span>
+          <span>
+            Fruits: {fruits.length}/{environment.maxFruits} |{" "}
+          </span>
+          <span>Controls: Arrow Keys/WASD to move, Space to pause</span>
+        </div>
       </div>
       <div ref={gridRef} style={gridStyle}>
-        {Array.from({ length: gridWidth * gridHeight }).map((_, index) => (
+        {Array.from({
+          length:
+            responsiveSize.actualGridWidth * responsiveSize.actualGridHeight,
+        }).map((_, index) => (
           <div
             key={index}
             ref={(el) => {

@@ -14,7 +14,6 @@ export type Player = {
   snakeBody: Position[];
   score: number;
   isAlive: boolean;
-  isHead: boolean;
 };
 
 export type Fruit = {

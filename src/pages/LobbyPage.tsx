@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import io, { Socket } from "socket.io-client";
-import type {Player} from "../types.ts";
-
+import type { Player } from "../types.ts";
 
 const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 4;
@@ -12,6 +12,7 @@ function generateRoomCode() {
 }
 
 function LobbyPage() {
+  const navigate = useNavigate();
   const [step, setStep] = useState<"choose" | "create" | "join" | "lobby">(
     "choose"
   );
@@ -22,6 +23,7 @@ function LobbyPage() {
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [hostId, setHostId] = useState<string | null>(null);
+  const [gameMode, setGameMode] = useState<"easy" | "hard">("easy");
 
   // Socket connection
   const socketRef = useRef<typeof Socket | null>(null);
@@ -44,17 +46,37 @@ function LobbyPage() {
 
     socket.on("error", (message: string) => {
       setError(message);
-      setStep("choose")
+      setStep("choose");
     });
 
     socket.on("room:host", (hostId: string) => {
       setHostId(hostId);
     });
 
-    socket.on("game:started", () => {
-      // Redirect to game page or handle game start logic
-      console.log("Game started!");
-    });
+    socket.on(
+      "game:started",
+      (gameData: {
+        roomCode: string;
+        gameMode: "easy" | "hard";
+        hostId: string;
+      }) => {
+        // Store current player ID in localStorage for game page
+        if (currentId) {
+          localStorage.setItem("currentPlayerId", currentId);
+        }
+
+        // Navigate to game page with lobby data
+        navigate("/game", {
+          state: {
+            players,
+            roomCode: gameData.roomCode,
+            hostId: gameData.hostId,
+            gameMode: gameData.gameMode,
+            currentPlayerId: currentId,
+          },
+        });
+      }
+    );
 
     // Cleanup on unmount
     return () => {
@@ -62,8 +84,9 @@ function LobbyPage() {
       socket.off("room:created");
       socket.off("error");
       socket.off("room:host");
+      socket.off("game:started");
     };
-  }, []);
+  }, [currentId, navigate, players]);
 
   // Step 1: Choose to create or join a lobby
   if (step === "choose") {
@@ -88,14 +111,14 @@ function LobbyPage() {
           Create Lobby
         </button>
         <button
-            onClick={() => {
-                setStep("join");
-                setError("");
-            }}
+          onClick={() => {
+            setStep("join");
+            setError("");
+          }}
         >
-            Join Lobby
+          Join Lobby
         </button>
-          <div>{error && <div style={{ color: "red" }}>{error}</div>}</div>
+        <div>{error && <div style={{ color: "red" }}>{error}</div>}</div>
       </div>
     );
   }
@@ -225,8 +248,24 @@ function LobbyPage() {
   const isCurrentUserHost = currentId === hostId;
 
   const handleStartGame = () => {
-    // Emit event to start the game
-    socketRef.current?.emit("game:start", roomCode);
+    // Store current player ID in localStorage for game page
+    if (currentId) {
+      localStorage.setItem("currentPlayerId", currentId);
+    }
+
+    // Navigate to game page with lobby data
+    navigate("/game", {
+      state: {
+        players,
+        roomCode,
+        hostId,
+        gameMode,
+        currentPlayerId: currentId,
+      },
+    });
+
+    // Also emit socket event for other players
+    socketRef.current?.emit("game:start", { roomCode, gameMode });
   };
 
   return (
@@ -261,18 +300,64 @@ function LobbyPage() {
         ))}
       </ul>
       {isCurrentUserHost && (
-        <button
-          onClick={handleStartGame}
-          disabled={players.length < MIN_PLAYERS}
-          style={{
-            marginTop: "1rem",
-            backgroundColor: players.length >= MIN_PLAYERS ? "#28a745" : "#ccc",
-            color: "#fff",
-            padding: "0.5rem 1rem",
-          }}
-        >
-          Start Game
-        </button>
+        <div style={{ marginTop: "1rem" }}>
+          <div style={{ marginBottom: "1rem" }}>
+            <label
+              style={{
+                display: "block",
+                marginBottom: "0.5rem",
+                fontWeight: "bold",
+              }}
+            >
+              Game Mode:
+            </label>
+            <div style={{ display: "flex", gap: "1rem" }}>
+              <label
+                style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}
+              >
+                <input
+                  type="radio"
+                  name="gameMode"
+                  value="easy"
+                  checked={gameMode === "easy"}
+                  onChange={(e) =>
+                    setGameMode(e.target.value as "easy" | "hard")
+                  }
+                />
+                Easy (Slower)
+              </label>
+              <label
+                style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}
+              >
+                <input
+                  type="radio"
+                  name="gameMode"
+                  value="hard"
+                  checked={gameMode === "hard"}
+                  onChange={(e) =>
+                    setGameMode(e.target.value as "easy" | "hard")
+                  }
+                />
+                Hard (Faster)
+              </label>
+            </div>
+          </div>
+          <button
+            onClick={handleStartGame}
+            disabled={players.length < MIN_PLAYERS}
+            style={{
+              backgroundColor:
+                players.length >= MIN_PLAYERS ? "#28a745" : "#ccc",
+              color: "#fff",
+              padding: "0.5rem 1rem",
+              border: "none",
+              borderRadius: "4px",
+              cursor: players.length >= MIN_PLAYERS ? "pointer" : "not-allowed",
+            }}
+          >
+            Start Game
+          </button>
+        </div>
       )}
       <div style={{ marginTop: "1rem", fontSize: "0.9rem", color: "#555" }}>
         {players.length < MIN_PLAYERS

@@ -187,7 +187,6 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             {gridWidth} x {gridHeight}
           </span>
           <span className="game-mode">{gameMode.toUpperCase()} MODE </span>
-          <span className="game-mode">{gameMode.toUpperCase()} MODE</span>
           <span className="fruit-count">
             {fruits.length}/{maxFruits} Fruits
           </span>
@@ -195,7 +194,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       </div>
 
       {/* Game Grid */}
-      <div className="game-grid" style={gridStyles}>
+      <div className="game-board" style={gridStyles}>
         {Array.from({ length: gridWidth * gridHeight }, (_, index) =>
           renderCell(index)
         )}
