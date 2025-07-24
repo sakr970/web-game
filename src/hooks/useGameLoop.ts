@@ -1,23 +1,23 @@
-import { useCallback, useEffect, type MutableRefObject } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { Player } from "../types";
 
 interface UseGameLoopProps {
-  isGameActiveRef: MutableRefObject<boolean>;
-  playersRef: MutableRefObject<Player[]>;
-  lastTimeRef: MutableRefObject<number>;
-  moveCounterRef: MutableRefObject<number>;
-  frameRef: MutableRefObject<number>;
+  players: Player[];
   move: (player: Player) => void;
 }
 
-export function useGameLoop({
-  isGameActiveRef,
-  playersRef,
-  lastTimeRef,
-  moveCounterRef,
-  frameRef,
-  move,
-}: UseGameLoopProps) {
+export function useGameLoop({ players, move }: UseGameLoopProps) {
+  const isGameActiveRef = useRef(true);
+  const playersRef = useRef(players);
+  const lastTimeRef = useRef(0);
+  const moveCounterRef = useRef(0);
+  const frameRef = useRef<number>(0);
+
+  // Update players ref when props change
+  useEffect(() => {
+    playersRef.current = players;
+  }, [players]);
+
   // Optimized game loop
   const gameLoop = useCallback(
     (timestamp: number) => {
@@ -44,7 +44,7 @@ export function useGameLoop({
       lastTimeRef.current = timestamp;
       frameRef.current = requestAnimationFrame(gameLoop);
     },
-    [isGameActiveRef, playersRef, lastTimeRef, moveCounterRef, frameRef, move]
+    [move]
   );
 
   // Start game loop
@@ -57,7 +57,31 @@ export function useGameLoop({
         cancelAnimationFrame(frameRef.current);
       }
     };
-  }, [gameLoop, lastTimeRef, frameRef]);
+  }, [gameLoop]);
 
-  return gameLoop;
+  // Expose methods to control game loop
+  const pauseGame = useCallback(() => {
+    isGameActiveRef.current = false;
+  }, []);
+
+  const resumeGame = useCallback(() => {
+    isGameActiveRef.current = true;
+    lastTimeRef.current = performance.now();
+    frameRef.current = requestAnimationFrame(gameLoop);
+  }, [gameLoop]);
+
+  const togglePause = useCallback(() => {
+    if (isGameActiveRef.current) {
+      pauseGame();
+    } else {
+      resumeGame();
+    }
+  }, [pauseGame, resumeGame]);
+
+  return {
+    isGameActive: isGameActiveRef.current,
+    pauseGame,
+    resumeGame,
+    togglePause,
+  };
 }

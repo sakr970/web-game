@@ -1,6 +1,5 @@
-import { useCallback, type MutableRefObject } from "react";
+import { useCallback, useRef, useEffect } from "react";
 import type { Player, Fruit } from "../types";
-import type CellTracker from "../utils/CellTracker";
 
 interface ResponsiveSize {
   cellSize: number;
@@ -10,8 +9,14 @@ interface ResponsiveSize {
 
 export function useSnakeMovement(
   responsiveSize: ResponsiveSize,
-  playersRef: MutableRefObject<Player[]>
+  players: Player[]
 ) {
+  const playersRef = useRef(players);
+
+  useEffect(() => {
+    playersRef.current = players;
+  }, [players]);
+
   const coordinateToIndex = useCallback(
     (x: number, y: number): number => {
       return y * responsiveSize.actualGridWidth + x;
@@ -64,18 +69,15 @@ export function useSnakeMovement(
 
       return true;
     },
-    [
-      responsiveSize.actualGridWidth,
-      responsiveSize.actualGridHeight,
-      playersRef,
-    ]
+    [responsiveSize.actualGridWidth, responsiveSize.actualGridHeight]
   );
 
   const movePlayer = useCallback(
     (
       player: Player,
       checkFruitCollision: (x: number, y: number) => Fruit | null,
-      trackerRef: MutableRefObject<CellTracker>,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      tracker: any,
       addCellAt: (
         x: number,
         y: number,
@@ -118,7 +120,7 @@ export function useSnakeMovement(
       // Clear the old tail position from the grid if it was removed
       if (removedTail) {
         const tailIndex = coordinateToIndex(removedTail.x, removedTail.y);
-        trackerRef.current.setCell(tailIndex, null);
+        tracker.setCell(tailIndex, null);
       }
 
       // Re-render the entire snake body to ensure no loose parts

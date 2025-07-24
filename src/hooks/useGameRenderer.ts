@@ -1,6 +1,6 @@
-import { useCallback, type MutableRefObject } from "react";
+import { useCallback, useRef, useEffect } from "react";
 import type { Player, PlayerCell, Fruit } from "../types";
-import type CellTracker from "../utils/CellTracker";
+import CellTracker from "../utils/CellTracker";
 
 interface ResponsiveSize {
   cellSize: number;
@@ -10,10 +10,21 @@ interface ResponsiveSize {
 
 export function useGameRenderer(
   responsiveSize: ResponsiveSize,
-  fruits: Fruit[],
-  trackerRef: MutableRefObject<CellTracker>,
-  cellsRef: MutableRefObject<HTMLDivElement[]>
+  fruits: Fruit[]
 ) {
+  const trackerRef = useRef(
+    new CellTracker(
+      responsiveSize.actualGridWidth * responsiveSize.actualGridHeight
+    )
+  );
+  const cellsRef = useRef<HTMLDivElement[]>([]);
+
+  useEffect(() => {
+    trackerRef.current = new CellTracker(
+      responsiveSize.actualGridWidth * responsiveSize.actualGridHeight
+    );
+  }, [responsiveSize.actualGridWidth, responsiveSize.actualGridHeight]);
+
   const updateCellDOM = useCallback(
     (index: number) => {
       const cell = trackerRef.current.getCell(index);
@@ -38,7 +49,7 @@ export function useGameRenderer(
         }
       }
     },
-    [responsiveSize.actualGridWidth, fruits, trackerRef, cellsRef]
+    [responsiveSize.actualGridWidth, fruits]
   );
 
   const coordinateToIndex = useCallback(
@@ -68,12 +79,24 @@ export function useGameRenderer(
 
       trackerRef.current.setCell(index, cell);
     },
-    [coordinateToIndex, trackerRef]
+    [coordinateToIndex]
+  );
+
+  const registerCell = useCallback(
+    (index: number, element: HTMLDivElement | null) => {
+      if (element) {
+        cellsRef.current[index] = element;
+      }
+    },
+    []
   );
 
   return {
     updateCellDOM,
     addCellAt,
     coordinateToIndex,
+    registerCell,
+    tracker: trackerRef.current,
+    cellsRef, // Expose cellsRef for direct access
   };
 }

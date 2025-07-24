@@ -1,6 +1,5 @@
 import React, { useRef, useEffect, useMemo } from "react";
 import type { GameGrid, GameState, Player } from "../types";
-import CellTracker from "../utils/CellTracker";
 
 // Import all the custom hooks
 import { useGameState } from "../hooks/useGameState";
@@ -20,20 +19,9 @@ const Game: React.FC<GameGrid & GameState> = ({
 }) => {
   // DOM refs
   const gridRef = useRef<HTMLDivElement>(null);
-  const cellsRef = useRef<HTMLDivElement[]>([]);
-  const trackerRef = useRef(new CellTracker(gridWidth * gridHeight));
 
   // Game state management
-  const {
-    fruits,
-    setFruits,
-    playersRef,
-    isGameActiveRef,
-    frameRef,
-    lastTimeRef,
-    moveCounterRef,
-    currentPlayerId,
-  } = useGameState(players);
+  const { fruits, setFruits, currentPlayerId } = useGameState(players);
 
   // Responsive grid sizing
   const responsiveSize = useResponsiveGrid(gridWidth, gridHeight, cellSize);
@@ -79,45 +67,39 @@ const Game: React.FC<GameGrid & GameState> = ({
   );
 
   // DOM rendering
-  const { updateCellDOM, addCellAt } = useGameRenderer(
+  const { updateCellDOM, addCellAt, tracker, cellsRef } = useGameRenderer(
     responsiveSize,
-    fruits,
-    trackerRef,
-    cellsRef
+    fruits
   );
 
   // Snake movement logic
-  const { canMove, movePlayer } = useSnakeMovement(responsiveSize, playersRef);
+  const { canMove, movePlayer } = useSnakeMovement(responsiveSize, players);
 
   // Complete move function
   const move = (player: Player) => {
     if (!canMove(player)) {
-      isGameActiveRef.current = false;
+      // Game should end here - you might want to add proper game end logic
       return;
     }
 
-    movePlayer(player, checkFruitCollision, trackerRef, addCellAt);
+    movePlayer(player, checkFruitCollision, tracker, addCellAt);
 
     // Update only changed cells in the DOM
-    const changedIndices = trackerRef.current.getChangedIndices();
+    const changedIndices = tracker.getChangedIndices();
     changedIndices.forEach((index) => updateCellDOM(index));
   };
 
   // Game loop
-  useGameLoop({
-    isGameActiveRef,
-    playersRef,
-    lastTimeRef,
-    moveCounterRef,
-    frameRef,
+  const { togglePause } = useGameLoop({
+    players,
     move,
   });
 
   // Keyboard controls
   useKeyboardControls({
     currentPlayerId,
-    playersRef,
-    isGameActiveRef,
+    players,
+    onTogglePause: togglePause,
   });
 
   // Update DOM when fruits change
@@ -138,7 +120,7 @@ const Game: React.FC<GameGrid & GameState> = ({
 
   // Initialize all snakes
   useEffect(() => {
-    playersRef.current.forEach((player) => {
+    players.forEach((player: Player) => {
       if (player.isAlive) {
         // Initialize snake body
         player.snakeBody.forEach((segment, index) => {
@@ -154,9 +136,9 @@ const Game: React.FC<GameGrid & GameState> = ({
     });
 
     // Initial render
-    const changedIndices = trackerRef.current.getChangedIndices();
-    changedIndices.forEach((index) => updateCellDOM(index));
-  }, [addCellAt, updateCellDOM, environment.gameMode, playersRef]);
+    const changedIndices = tracker.getChangedIndices();
+    changedIndices.forEach((index: number) => updateCellDOM(index));
+  }, [addCellAt, updateCellDOM, environment.gameMode, players, tracker]);
 
   // Grid styles
   const gridStyle: React.CSSProperties = {

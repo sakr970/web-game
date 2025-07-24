@@ -1,24 +1,29 @@
-import { useEffect, type MutableRefObject } from "react";
+import { useEffect, useRef } from "react";
 import type { Player } from "../types";
 
 interface UseKeyboardControlsProps {
   currentPlayerId: string;
-  playersRef: MutableRefObject<Player[]>;
-  isGameActiveRef: MutableRefObject<boolean>;
+  players: Player[];
+  onTogglePause: () => void;
 }
 
 export function useKeyboardControls({
   currentPlayerId,
-  playersRef,
-  isGameActiveRef,
+  players,
+  onTogglePause,
 }: UseKeyboardControlsProps) {
+  const playersRef = useRef(players);
+
+  useEffect(() => {
+    playersRef.current = players;
+  }, [players]);
+
   useEffect(() => {
     const handleKeyPress = (event: KeyboardEvent) => {
-      if (!isGameActiveRef.current) return;
-
       const currentPlayer = playersRef.current.find(
         (p) => p.id === currentPlayerId
       );
+
       if (!currentPlayer || !currentPlayer.isAlive) return;
 
       // Prevent opposite direction movement (snake can't reverse into itself)
@@ -51,12 +56,12 @@ export function useKeyboardControls({
           break;
         case " ": // Space bar for pause
           event.preventDefault();
-          isGameActiveRef.current = !isGameActiveRef.current;
+          onTogglePause();
           break;
       }
     };
 
     window.addEventListener("keydown", handleKeyPress);
     return () => window.removeEventListener("keydown", handleKeyPress);
-  }, [currentPlayerId, playersRef, isGameActiveRef]);
+  }, [currentPlayerId, onTogglePause]);
 }
