@@ -27,6 +27,10 @@ function LobbyPage() {
 
   // Socket connection
   const socketRef = useRef<typeof Socket | null>(null);
+  const [isGameStarting, setIsGameStarting] = useState(false);
+
+  // Ref to keep track of players array
+  const playersRef = useRef<Player[]>([]);
 
   useEffect(() => {
     if (!socketRef.current) {
@@ -60,21 +64,26 @@ function LobbyPage() {
         gameMode: "easy" | "hard";
         hostId: string;
       }) => {
+        console.log("Game started event received:", gameData);
+        setIsGameStarting(true);
+
         // Store current player ID in localStorage for game page
         if (currentId) {
           localStorage.setItem("currentPlayerId", currentId);
         }
 
-        // Navigate to game page with lobby data
-        navigate("/game", {
-          state: {
-            players,
-            roomCode: gameData.roomCode,
-            hostId: gameData.hostId,
-            gameMode: gameData.gameMode,
-            currentPlayerId: currentId,
-          },
-        });
+        // Navigate to game page with lobby data after some delay
+        setTimeout(() => {
+          navigate("/game", {
+            state: {
+              players: playersRef.current, // Use ref for fresh data
+              roomCode: gameData.roomCode,
+              hostId: gameData.hostId,
+              gameMode: gameData.gameMode,
+              currentPlayerId: currentId,
+            },
+          });
+        }, 1000);
       }
     );
 
@@ -86,7 +95,12 @@ function LobbyPage() {
       socket.off("room:host");
       socket.off("game:started");
     };
-  }, [currentId, navigate, players]);
+  }, [currentId, navigate]);
+
+  // Update the ref whenever players change
+  useEffect(() => {
+    playersRef.current = players;
+  }, [players]);
 
   // Step 1: Choose to create or join a lobby
   if (step === "choose") {
@@ -248,6 +262,7 @@ function LobbyPage() {
   const isCurrentUserHost = currentId === hostId;
 
   const handleStartGame = () => {
+    setIsGameStarting(true);
     // Store current player ID in localStorage for game page
     if (currentId) {
       localStorage.setItem("currentPlayerId", currentId);
@@ -265,106 +280,137 @@ function LobbyPage() {
     });
 
     // Also emit socket event for other players
-    socketRef.current?.emit("game:start", { roomCode, gameMode });
+    socketRef.current?.emit("game:start", { roomCode, gameMode, players });
   };
 
   return (
-    <div
-      style={{
-        maxWidth: 400,
-        margin: "2rem auto",
-        padding: "1rem",
-        border: "1px solid #ccc",
-        borderRadius: 8,
-      }}
-    >
-      <h2>Lobby </h2>
-      <div>
-        Room Code: <b>{roomCode}</b>
-      </div>
-      <ul style={{ listStyle: "none", padding: 0 }}>
-        {players.map((p) => (
-          <li
-            key={p.id}
-            style={{
-              margin: "0.5rem 0",
-              display: "flex",
-              alignItems: "center",
-            }}
-          >
-            <span style={{ fontWeight: p.isHost ? "bold" : "normal" }}>
-              {p.name}{" "}
-              {p.isHost && <span style={{ color: "#007bff" }}>(Host)</span>}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {isCurrentUserHost && (
-        <div style={{ marginTop: "1rem" }}>
-          <div style={{ marginBottom: "1rem" }}>
-            <label
-              style={{
-                display: "block",
-                marginBottom: "0.5rem",
-                fontWeight: "bold",
-              }}
-            >
-              Game Mode:
-            </label>
-            <div style={{ display: "flex", gap: "1rem" }}>
-              <label
-                style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}
-              >
-                <input
-                  type="radio"
-                  name="gameMode"
-                  value="easy"
-                  checked={gameMode === "easy"}
-                  onChange={(e) =>
-                    setGameMode(e.target.value as "easy" | "hard")
-                  }
-                />
-                Easy (Slower)
-              </label>
-              <label
-                style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}
-              >
-                <input
-                  type="radio"
-                  name="gameMode"
-                  value="hard"
-                  checked={gameMode === "hard"}
-                  onChange={(e) =>
-                    setGameMode(e.target.value as "easy" | "hard")
-                  }
-                />
-                Hard (Faster)
-              </label>
-            </div>
-          </div>
-          <button
-            onClick={handleStartGame}
-            disabled={players.length < MIN_PLAYERS}
-            style={{
-              backgroundColor:
-                players.length >= MIN_PLAYERS ? "#28a745" : "#ccc",
-              color: "#fff",
-              padding: "0.5rem 1rem",
-              border: "none",
-              borderRadius: "4px",
-              cursor: players.length >= MIN_PLAYERS ? "pointer" : "not-allowed",
-            }}
-          >
-            Start Game
-          </button>
+    <>
+      {isGameStarting && (
+        <div
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: "rgba(0, 0, 0, 0.5)",
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+            color: "#fff",
+            fontSize: "1.5rem",
+          }}
+        >
+          Loading...
         </div>
       )}
-      <div style={{ marginTop: "1rem", fontSize: "0.9rem", color: "#555" }}>
-        {players.length < MIN_PLAYERS
-          ? `Waiting for at least ${MIN_PLAYERS} players to join...`
-          : "All players are ready!"}
+
+      <div
+        style={{
+          maxWidth: 400,
+          margin: "2rem auto",
+          padding: "1rem",
+          border: "1px solid #ccc",
+          borderRadius: 8,
+        }}
+      >
+        <h2>Lobby </h2>
+        <div>
+          Room Code: <b>{roomCode}</b>
+        </div>
+        <ul style={{ listStyle: "none", padding: 0 }}>
+          {players.map((p) => (
+            <li
+              key={p.id}
+              style={{
+                margin: "0.5rem 0",
+                display: "flex",
+                alignItems: "center",
+              }}
+            >
+              <span style={{ fontWeight: p.isHost ? "bold" : "normal" }}>
+                {p.name}{" "}
+                {p.isHost && <span style={{ color: "#007bff" }}>(Host)</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {isCurrentUserHost && (
+          <div style={{ marginTop: "1rem" }}>
+            <div style={{ marginBottom: "1rem" }}>
+              <label
+                style={{
+                  display: "block",
+                  marginBottom: "0.5rem",
+                  fontWeight: "bold",
+                }}
+              >
+                Game Mode:
+              </label>
+              <div style={{ display: "flex", gap: "1rem" }}>
+                <label
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.5rem",
+                  }}
+                >
+                  <input
+                    type="radio"
+                    name="gameMode"
+                    value="easy"
+                    checked={gameMode === "easy"}
+                    onChange={(e) =>
+                      setGameMode(e.target.value as "easy" | "hard")
+                    }
+                  />
+                  Easy (Slower)
+                </label>
+                <label
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.5rem",
+                  }}
+                >
+                  <input
+                    type="radio"
+                    name="gameMode"
+                    value="hard"
+                    checked={gameMode === "hard"}
+                    onChange={(e) =>
+                      setGameMode(e.target.value as "easy" | "hard")
+                    }
+                  />
+                  Hard (Faster)
+                </label>
+              </div>
+            </div>
+            <button
+              onClick={handleStartGame}
+              disabled={players.length < MIN_PLAYERS}
+              style={{
+                backgroundColor:
+                  players.length >= MIN_PLAYERS ? "#28a745" : "#ccc",
+                color: "#fff",
+                padding: "0.5rem 1rem",
+                border: "none",
+                borderRadius: "4px",
+                cursor:
+                  players.length >= MIN_PLAYERS ? "pointer" : "not-allowed",
+              }}
+            >
+              Start Game
+            </button>
+          </div>
+        )}
+        <div style={{ marginTop: "1rem", fontSize: "0.9rem", color: "#555" }}>
+          {players.length < MIN_PLAYERS
+            ? `Waiting for at least ${MIN_PLAYERS} players to join...`
+            : "All players are ready!"}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
