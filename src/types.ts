@@ -1,4 +1,6 @@
 export type Position = { x: number; y: number };
+export type Direction = "left" | "right" | "up" | "down";
+export type GameMode = "easy" | "hard";
 
 export type Player = {
   id: string;
@@ -10,7 +12,7 @@ export type Player = {
   colorBody: string;
   posX: number;
   posY: number;
-  direction: "left" | "right" | "up" | "down";
+  direction: Direction;
   snakeBody: Position[];
   score: number;
   isAlive: boolean;
@@ -26,7 +28,7 @@ export type Fruit = {
 
 export type GameEnviroment = {
   grid: GameGrid;
-  gameMode: "easy" | "hard";
+  gameMode: GameMode;
   maxFruits: number;
   minFruits: number;
   obstacles: Position[]; // For hard mode
@@ -58,4 +60,19 @@ export interface PlayerCell {
   index: number;
   type: "head" | "body";
   color: string;
+}
+
+export interface LobbyPlayer {
+  id: string;
+  name: string;
+  isHost: boolean;
+}
+
+export interface Room {
+  id: string;
+  code: string;
+  players: LobbyPlayer[];
+  hostId: string;
+  gameStarted: boolean;
+  gameMode: GameMode;
 }
