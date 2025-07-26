@@ -32,18 +32,18 @@ const Game: React.FC<GameGrid & GameState> = ({
 
     // Add all snake body segments
     players.forEach((player) => {
-      if (player.isAlive && player.snakeBody) {
-        player.snakeBody.forEach((segment) => {
+      if (player.isAlive && player.snake.body) {
+        player.snake.body.forEach((segment) => {
           occupied.add(`${segment.x},${segment.y}`);
         });
       } else {
-        occupied.add(`${player.posX},${player.posY}`);
+        occupied.add(`${player.snake.position.x},${player.snake.position.y}`);
       }
     });
 
     // Add existing fruit positions to prevent spawning fruits on top of each other
     fruits.forEach((fruit) => {
-      occupied.add(`${fruit.x},${fruit.y}`);
+      occupied.add(`${fruit.position.x},${fruit.position.y}`);
     });
 
     // Add obstacles if hard mode
@@ -123,14 +123,14 @@ const Game: React.FC<GameGrid & GameState> = ({
     players.forEach((player: Player) => {
       if (player.isAlive) {
         // Initialize snake body
-        player.snakeBody.forEach((segment, index) => {
+        player.snake.body.forEach((segment, index) => {
           const type = index === 0 ? "head" : "body";
           addCellAt(segment.x, segment.y, type, player);
         });
 
         // Set default speed if not set
-        if (!player.speed) {
-          player.speed = environment.gameMode === "hard" ? 100 : 150;
+        if (!player.snake.speed) {
+          player.snake.speed = environment.gameMode === "hard" ? 100 : 150;
         }
       }
     });
@@ -174,7 +174,7 @@ const Game: React.FC<GameGrid & GameState> = ({
                 {player.name} {player.id === currentPlayerId ? "(You)" : ""}
               </strong>
               <br />
-              Score: {player.score} | Length: {player.length}
+              Score: {player.score} | Length: {player.snake.length}
             </div>
           ))}
         </div>

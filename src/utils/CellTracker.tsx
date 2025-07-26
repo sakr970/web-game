@@ -1,54 +1,71 @@
-import type {PlayerCell} from "../types.ts";
+import type { PlayerCell } from "../types.ts";
 
 class CellTracker {
-    private cells: (PlayerCell | null)[];
-    private changedIndices: Set<number>;
-    private gridSize: number;
+  private cells: (PlayerCell | null)[];
+  private changedIndices: Set<number>;
+  private gridSize: number;
 
-    constructor(gridSize: number) {
-        this.gridSize = gridSize;
-        this.cells = new Array(gridSize).fill(null);
-        this.changedIndices = new Set();
+  constructor(gridSize: number) {
+    this.gridSize = gridSize;
+    this.cells = new Array(gridSize).fill(null);
+    this.changedIndices = new Set();
+  }
+
+  setCell(index: number, cell: PlayerCell | null) {
+    if (index < 0 || index >= this.gridSize) return;
+
+    const existingCell = this.cells[index];
+
+    const hasChanged = this.hasCellChanged(existingCell, cell);
+
+    if (hasChanged) {
+      this.cells[index] = cell;
+      this.changedIndices.add(index);
     }
+  }
 
-    setCell(index: number, cell: PlayerCell | null) {
-        if (index < 0 || index >= this.gridSize) return;
+  private hasCellChanged(
+    existing: PlayerCell | null,
+    newCell: PlayerCell | null
+  ): boolean {
+    if ((existing === null) !== (newCell === null)) return true;
 
-        const existingCell = this.cells[index];
-        const hasExistenceChange = (existingCell === null) !== (cell === null) ||
-            (existingCell && cell && (
-                existingCell.color !== cell.color ||
-                existingCell.type !== cell.type
-            ));
+    if (existing === null || newCell === null) return false;
 
-        if (hasExistenceChange) {
-            this.cells[index] = cell;
-            this.changedIndices.add(index);
-        }
+    if (existing && newCell) {
+      return (
+        existing.playerId !== newCell.playerId ||
+        existing.type !== newCell.type ||
+        existing.color !== newCell.color ||
+        existing.position.x !== newCell.position.x ||
+        existing.position.y !== newCell.position.y
+      );
     }
+    return false;
+  }
 
-    getCell(index: number): PlayerCell | null {
-        return this.cells[index];
-    }
+  getCell(index: number): PlayerCell | null {
+    return this.cells[index];
+  }
 
-    getChangedIndices(): number[] {
-        const indices = Array.from(this.changedIndices);
-        this.changedIndices.clear();
-        return indices;
-    }
+  getChangedIndices(): number[] {
+    const indices = Array.from(this.changedIndices);
+    this.changedIndices.clear();
+    return indices;
+  }
 
-    updateLifetimes() {
-        for (let i = 0; i < this.gridSize; i++) {
-            const cell = this.cells[i];
-            if (cell && cell.lifetime > 0) {
-                cell.lifetime--;
-                if (cell.lifetime === 0) {
-                    this.cells[i] = null;
-                    this.changedIndices.add(i);
-                }
-            }
-        }
-    }
+  //   updateLifetimes() {
+  //     for (let i = 0; i < this.gridSize; i++) {
+  //       const cell = this.cells[i];
+  //       if (cell && cell.lifetime > 0) {
+  //         cell.lifetime--;
+  //         if (cell.lifetime === 0) {
+  //           this.cells[i] = null;
+  //           this.changedIndices.add(i);
+  //         }
+  //       }
+  //     }
+  //   }
 }
 
 export default CellTracker;

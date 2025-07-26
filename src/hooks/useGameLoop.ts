@@ -29,7 +29,7 @@ export function useGameLoop({ players, move }: UseGameLoopProps) {
       // Move all players based on their individual speeds
       playersRef.current.forEach((player) => {
         if (player.isAlive) {
-          const playerSpeed = player.speed || 150; // Default speed
+          const playerSpeed = player.snake.speed || 150; // Default speed
           if (moveCounterRef.current >= playerSpeed) {
             move(player);
           }

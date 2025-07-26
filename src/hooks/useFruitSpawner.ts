@@ -17,7 +17,7 @@ export function useFruitSpawner(
     // Create enhanced occupied set that includes existing fruits
     const enhancedOccupied = new Set(occupiedCells);
     fruits.forEach((fruit) => {
-      enhancedOccupied.add(`${fruit.x},${fruit.y}`);
+      enhancedOccupied.add(`${fruit.position.x},${fruit.position.y}`);
     });
 
     const cell = getRandomEmptyCell(gridWidth, gridHeight, enhancedOccupied);
@@ -25,8 +25,7 @@ export function useFruitSpawner(
       const fruitType = Math.random() < 0.1 ? "bonus" : "normal";
       const newFruit: Fruit = {
         id: `fruit_${Date.now()}_${Math.random().toString(36).slice(2)}`,
-        x: cell.x,
-        y: cell.y,
+        position: { x: cell.x, y: cell.y },
         type: fruitType,
         points: fruitType === "bonus" ? 3 : 1,
         spawnTime: Date.now(),
@@ -44,7 +43,9 @@ export function useFruitSpawner(
 
   const checkFruitCollision = useCallback(
     (x: number, y: number) => {
-      const fruit = fruits.find((f) => f.x === x && f.y === y);
+      const fruit = fruits.find(
+        (f) => f.position.x === x && f.position.y === y
+      );
       if (fruit) {
         setFruits((prev) => prev.filter((f) => f.id !== fruit.id));
         // Spawn replacement fruit

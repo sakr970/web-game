@@ -27,31 +27,31 @@ export function useKeyboardControls({
       if (!currentPlayer || !currentPlayer.isAlive) return;
 
       // Prevent opposite direction movement (snake can't reverse into itself)
-      const currentDirection = currentPlayer.direction;
+      const currentDirection = currentPlayer.snake.direction;
 
       switch (event.key.toLowerCase()) {
         case "arrowleft":
         case "a":
           if (currentDirection !== "right") {
-            currentPlayer.direction = "left";
+            currentPlayer.snake.direction = "left";
           }
           break;
         case "arrowright":
         case "d":
           if (currentDirection !== "left") {
-            currentPlayer.direction = "right";
+            currentPlayer.snake.direction = "right";
           }
           break;
         case "arrowup":
         case "w":
           if (currentDirection !== "down") {
-            currentPlayer.direction = "up";
+            currentPlayer.snake.direction = "up";
           }
           break;
         case "arrowdown":
         case "s":
           if (currentDirection !== "up") {
-            currentPlayer.direction = "down";
+            currentPlayer.snake.direction = "down";
           }
           break;
         case " ": // Space bar for pause

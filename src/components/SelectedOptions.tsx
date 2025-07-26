@@ -10,12 +10,11 @@ export function SelectedOptions({ children }: { children: React.ReactNode }) {
   });
 
   useEffect(() => {
-    document.documentElement.style.setProperty('--global-font-size', `${fontSize}px`);
+    document.documentElement.style.setProperty(
+      "--global-font-size",
+      `${fontSize}px`
+    );
   }, [fontSize]);
 
-  return (
-    <>
-      {children}
-    </>
-  );
+  return <>{children}</>;
 }

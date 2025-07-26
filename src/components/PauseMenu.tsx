@@ -1,9 +1,9 @@
 function PauseMenu() {
-    return (
-        <>
-            <div>Hi!</div>
-        </>
-    )
+  return (
+    <>
+      <div>Hi!</div>
+    </>
+  );
 }
 
-export default PauseMenu
+export default PauseMenu;

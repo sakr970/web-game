@@ -51,31 +51,30 @@ const GamePage: React.FC = () => {
         id: lobbyPlayer.id,
         name: lobbyPlayer.name,
         isHost: lobbyPlayer.isHost,
-        length: 3,
-        speed: lobbyData.gameMode === "hard" ? 100 : 150,
-        colorHead: colors[index % colors.length],
-        colorBody: colors[index % colors.length],
-        posX: startPositions[index % startPositions.length].x,
-        posY: startPositions[index % startPositions.length].y,
-        direction: index % 2 === 0 ? "right" : "left",
-        snakeBody: [
-          startPositions[index % startPositions.length],
-          {
-            x:
-              startPositions[index % startPositions.length].x -
-              (index % 2 === 0 ? 1 : -1),
-            y: startPositions[index % startPositions.length].y,
-          },
-          {
-            x:
-              startPositions[index % startPositions.length].x -
-              (index % 2 === 0 ? 2 : -2),
-            y: startPositions[index % startPositions.length].y,
-          },
-        ],
         score: 0,
         isAlive: true,
-        isHead: true,
+        snake: {
+          color: colors[index % colors.length],
+          length: 3,
+          position: startPositions[index % startPositions.length],
+          direction: index % 2 === 0 ? "right" : "left",
+          speed: lobbyData.gameMode === "hard" ? 100 : 150,
+          body: [
+            startPositions[index % startPositions.length],
+            {
+              x:
+                startPositions[index % startPositions.length].x -
+                (index % 2 === 0 ? 1 : -1),
+              y: startPositions[index % startPositions.length].y,
+            },
+            {
+              x:
+                startPositions[index % startPositions.length].x -
+                (index % 2 === 0 ? 2 : -2),
+              y: startPositions[index % startPositions.length].y,
+            },
+          ],
+        },
       })
     );
 
@@ -83,9 +82,7 @@ const GamePage: React.FC = () => {
     localStorage.setItem("currentPlayerId", lobbyData.currentPlayerId);
 
     const environment: GameEnviroment = {
-      gridWidth: 50,
-      gridHeight: 30,
-      cellSize: 16,
+      grid: { gridWidth: 50, gridHeight: 30, cellSize: 16 },
       gameMode: lobbyData.gameMode,
       maxFruits: lobbyData.gameMode === "hard" ? 12 : 8,
       minFruits: lobbyData.gameMode === "hard" ? 6 : 4,
@@ -95,7 +92,6 @@ const GamePage: React.FC = () => {
     setGameState({
       players,
       fruits: [],
-      score: 0,
       isGameOver: false,
       gameStartTime: Date.now(),
       environment,
@@ -108,49 +104,32 @@ const GamePage: React.FC = () => {
         id: "demo1",
         name: "Player 1",
         isHost: true,
-        length: 3,
-        speed: 150,
-        colorHead: "#4CAF50",
-        colorBody: "#4CAF50",
-        posX: 12,
-        posY: 12,
-        direction: "right",
-        snakeBody: [
-          { x: 12, y: 12 },
-          { x: 11, y: 12 },
-          { x: 10, y: 12 },
-        ],
-        score: 0,
         isAlive: true,
+        score: 0,
+        snake: {
+          length: 3,
+          speed: 150,
+          color: "#4CAF50",
+          position: { x: 12, y: 12 },
+          direction: "right",
+          body: [
+            { x: 12, y: 12 },
+            { x: 11, y: 12 },
+            { x: 10, y: 12 },
+          ],
+        },
       },
-      //   {
-      //     id: "demo2",
-      //     name: "Player 2",
-      //     isHost: false,
-      //     length: 3,
-      //     speed: 150,
-      //     colorHead: "#2196F3",
-      //     colorBody: "#2196F3",
-      //     posX: 22,
-      //     posY: 12,
-      //     direction: "left",
-      //     snakeBody: [
-      //       { x: 22, y: 12 },
-      //       { x: 23, y: 12 },
-      //       { x: 24, y: 12 },
-      //     ],
-      //     score: 0,
-      //     isAlive: true,
-      //   },
     ];
 
     // Set demo current player
     localStorage.setItem("currentPlayerId", "demo1");
 
     const environment: GameEnviroment = {
-      gridWidth: 50,
-      gridHeight: 30,
-      cellSize: 16,
+      grid: {
+        gridWidth: 50,
+        gridHeight: 30,
+        cellSize: 16,
+      },
       gameMode: "easy",
       maxFruits: 8,
       minFruits: 4,
@@ -160,7 +139,6 @@ const GamePage: React.FC = () => {
     setGameState({
       players: demoPlayers,
       fruits: [],
-      score: 0,
       isGameOver: false,
       gameStartTime: Date.now(),
       environment,
@@ -177,9 +155,9 @@ const GamePage: React.FC = () => {
   }
 
   const gridProps: GameGrid = {
-    cellSize: gameState.environment.cellSize,
-    gridWidth: gameState.environment.gridWidth,
-    gridHeight: gameState.environment.gridHeight,
+    cellSize: gameState.environment.grid.cellSize,
+    gridWidth: gameState.environment.grid.gridWidth,
+    gridHeight: gameState.environment.grid.gridHeight,
   };
 
   return (

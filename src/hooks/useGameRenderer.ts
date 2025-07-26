@@ -1,5 +1,5 @@
 import { useCallback, useRef, useEffect } from "react";
-import type { Player, PlayerCell, Fruit } from "../types";
+import type { Player, Fruit, PlayerCell } from "../types";
 import CellTracker from "../utils/CellTracker";
 
 interface ResponsiveSize {
@@ -34,7 +34,9 @@ export function useGameRenderer(
         // Check if there's a fruit at this position
         const x = index % responsiveSize.actualGridWidth;
         const y = Math.floor(index / responsiveSize.actualGridWidth);
-        const fruit = fruits.find((f) => f.x === x && f.y === y);
+        const fruit = fruits.find(
+          (f) => f.position.x === x && f.position.y === y
+        );
 
         if (fruit) {
           domCell.style.backgroundColor =
@@ -70,11 +72,10 @@ export function useGameRenderer(
 
       const index = coordinateToIndex(x, y);
       const cell: PlayerCell = {
-        player: player.name,
-        lifetime: 9999, // High value since we manage snake body manually
-        index,
-        type,
-        color: type === "head" ? player.colorHead : player.colorBody,
+        playerId: player.id,
+        color: player.snake.color,
+        type: type === "head" ? "head" : "body",
+        position: { x, y },
       };
 
       trackerRef.current.setCell(index, cell);
