@@ -18,17 +18,14 @@ export type Player = {
 
 export type Fruit = {
   id: string;
-  x: number;
-  y: number;
+  position: Position;
   type: "normal" | "bonus";
   points: number;
   spawnTime: number; // Timestamp when the fruit was spawned
 };
 
 export type GameEnviroment = {
-  gridWidth: number;
-  gridHeight: number;
-  cellSize: number;
+  grid: GameGrid;
   gameMode: "easy" | "hard";
   maxFruits: number;
   minFruits: number;
@@ -38,10 +35,10 @@ export type GameEnviroment = {
 export type GameState = {
   players: Player[];
   fruits: Fruit[];
-  score: number;
   isGameOver: boolean;
   gameStartTime: number; // Timestamp when the game started
   environment: GameEnviroment;
+  winner?: Player; // The player who won the game, if applicable
 };
 
 export interface GameGrid {
@@ -56,9 +53,9 @@ export interface CollisionResult {
 }
 
 export interface PlayerCell {
-  player: string;
+  playerId: string;
   lifetime: number;
   index: number;
-  type: string;
+  type: "head" | "body";
   color: string;
 }

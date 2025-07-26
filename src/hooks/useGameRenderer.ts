@@ -34,7 +34,9 @@ export function useGameRenderer(
         // Check if there's a fruit at this position
         const x = index % responsiveSize.actualGridWidth;
         const y = Math.floor(index / responsiveSize.actualGridWidth);
-        const fruit = fruits.find((f) => f.x === x && f.y === y);
+        const fruit = fruits.find(
+          (f) => f.position.x === x && f.position.y === y
+        );
 
         if (fruit) {
           domCell.style.backgroundColor =
@@ -70,7 +72,7 @@ export function useGameRenderer(
 
       const index = coordinateToIndex(x, y);
       const cell: PlayerCell = {
-        player: player.name,
+        playerId: player.id,
         lifetime: 9999, // High value since we manage snake body manually
         index,
         type,

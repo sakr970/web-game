@@ -83,9 +83,11 @@ const GamePage: React.FC = () => {
     localStorage.setItem("currentPlayerId", lobbyData.currentPlayerId);
 
     const environment: GameEnviroment = {
-      gridWidth: 50,
-      gridHeight: 30,
-      cellSize: 16,
+      grid: {
+        gridWidth: 50,
+        gridHeight: 30,
+        cellSize: 16,
+      },
       gameMode: lobbyData.gameMode,
       maxFruits: lobbyData.gameMode === "hard" ? 12 : 8,
       minFruits: lobbyData.gameMode === "hard" ? 6 : 4,
@@ -95,7 +97,6 @@ const GamePage: React.FC = () => {
     setGameState({
       players,
       fruits: [],
-      score: 0,
       isGameOver: false,
       gameStartTime: Date.now(),
       environment,
@@ -148,9 +149,11 @@ const GamePage: React.FC = () => {
     localStorage.setItem("currentPlayerId", "demo1");
 
     const environment: GameEnviroment = {
-      gridWidth: 50,
-      gridHeight: 30,
-      cellSize: 16,
+      grid: {
+        gridWidth: 50,
+        gridHeight: 30,
+        cellSize: 16,
+      },
       gameMode: "easy",
       maxFruits: 8,
       minFruits: 4,
@@ -160,7 +163,6 @@ const GamePage: React.FC = () => {
     setGameState({
       players: demoPlayers,
       fruits: [],
-      score: 0,
       isGameOver: false,
       gameStartTime: Date.now(),
       environment,
@@ -177,9 +179,9 @@ const GamePage: React.FC = () => {
   }
 
   const gridProps: GameGrid = {
-    cellSize: gameState.environment.cellSize,
-    gridWidth: gameState.environment.gridWidth,
-    gridHeight: gameState.environment.gridHeight,
+    cellSize: gameState.environment.grid.cellSize,
+    gridWidth: gameState.environment.grid.gridWidth,
+    gridHeight: gameState.environment.grid.gridHeight,
   };
 
   return (

@@ -43,7 +43,7 @@ const Game: React.FC<GameGrid & GameState> = ({
 
     // Add existing fruit positions to prevent spawning fruits on top of each other
     fruits.forEach((fruit) => {
-      occupied.add(`${fruit.x},${fruit.y}`);
+      occupied.add(`${fruit.position.x},${fruit.position.y}`);
     });
 
     // Add obstacles if hard mode
