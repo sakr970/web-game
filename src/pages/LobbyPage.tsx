@@ -1,15 +1,11 @@
 import { useState, useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import io, { Socket } from "socket.io-client";
+import type { Player } from "../types.ts";
 import { useNavigate, useParams } from "react-router-dom";
 
 const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 4;
-
-type Player = {
-  id: string;
-  name: string;
-  isHost: boolean;
-};
 
 function generateRoomCode() {
   // Always 6 digits, easy to type
@@ -29,9 +25,14 @@ function LobbyPage() {
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [hostId, setHostId] = useState<string | null>(null);
+  const [gameMode, setGameMode] = useState<"easy" | "hard">("easy");
 
   // Socket connection
   const socketRef = useRef<typeof Socket | null>(null);
+  const [isGameStarting, setIsGameStarting] = useState(false);
+
+  // Ref to keep track of players array
+  const playersRef = useRef<Player[]>([]);
 
   useEffect(() => {
     if (!socketRef.current) {
@@ -58,10 +59,35 @@ function LobbyPage() {
       setHostId(hostId);
     });
 
-    socket.on("game:started", () => {
-      // Redirect to game page or handle game start logic
-      console.log("Game started!");
-    });
+    socket.on(
+      "game:started",
+      (gameData: {
+        roomCode: string;
+        gameMode: "easy" | "hard";
+        hostId: string;
+      }) => {
+        console.log("Game started event received:", gameData);
+        setIsGameStarting(true);
+
+        // Store current player ID in localStorage for game page
+        if (currentId) {
+          localStorage.setItem("currentPlayerId", currentId);
+        }
+
+        // Navigate to game page with lobby data after some delay
+        setTimeout(() => {
+          navigate("/game", {
+            state: {
+              players: playersRef.current, // Use ref for fresh data
+              roomCode: gameData.roomCode,
+              hostId: gameData.hostId,
+              gameMode: gameData.gameMode,
+              currentPlayerId: currentId,
+            },
+          });
+        }, 1000);
+      }
+    );
 
     // Cleanup on unmount
     return () => {
@@ -69,8 +95,14 @@ function LobbyPage() {
       socket.off("room:created");
       socket.off("error");
       socket.off("room:host");
+      socket.off("game:started");
     };
-  }, []);
+  }, [currentId, navigate]);
+
+  // Update the ref whenever players change
+  useEffect(() => {
+    playersRef.current = players;
+  }, [players]);
 
   // Step 1: Choose to create or join a lobby
   if (currentStep === "choose") {
@@ -228,60 +260,156 @@ function LobbyPage() {
   const isCurrentUserHost = currentId === hostId;
 
   const handleStartGame = () => {
-    // Emit event to start the game
-    socketRef.current?.emit("game:start", roomCode);
+    setIsGameStarting(true);
+    // Store current player ID in localStorage for game page
+    if (currentId) {
+      localStorage.setItem("currentPlayerId", currentId);
+    }
+
+    // Navigate to game page with lobby data
+    navigate("/game", {
+      state: {
+        players,
+        roomCode,
+        hostId,
+        gameMode,
+        currentPlayerId: currentId,
+      },
+    });
+
+    // Also emit socket event for other players
+    socketRef.current?.emit("game:start", { roomCode, gameMode, players });
   };
 
-  if (currentStep === "room") {
-    return (
-      <div className="w-full flexCenter">
-        <div className="grid menu gap1em">
-          <h2>Lobby </h2>
-          <div>
-            Room Code: <b>{roomCode}</b>
-          </div>
-          <ul style={{ listStyle: "none", padding: 0 }}>
-            {players.map((p) => (
-              <li
-                key={p.id}
+  return (
+    <>
+      {isGameStarting && (
+        <div
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: "rgba(0, 0, 0, 0.5)",
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+            color: "#fff",
+            fontSize: "1.5rem",
+          }}
+        >
+          Loading...
+        </div>
+      )}
+
+      <div
+        style={{
+          maxWidth: 400,
+          margin: "2rem auto",
+          padding: "1rem",
+          border: "1px solid #ccc",
+          borderRadius: 8,
+        }}
+      >
+        <h2>Lobby </h2>
+        <div>
+          Room Code: <b>{roomCode}</b>
+        </div>
+        <ul style={{ listStyle: "none", padding: 0 }}>
+          {players.map((p) => (
+            <li
+              key={p.id}
+              style={{
+                margin: "0.5rem 0",
+                display: "flex",
+                alignItems: "center",
+              }}
+            >
+              <span style={{ fontWeight: p.isHost ? "bold" : "normal" }}>
+                {p.name}{" "}
+                {p.isHost && <span style={{ color: "#007bff" }}>(Host)</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {isCurrentUserHost && (
+          <div style={{ marginTop: "1rem" }}>
+            <div style={{ marginBottom: "1rem" }}>
+              <label
                 style={{
-                  margin: "0.5rem 0",
-                  display: "flex",
-                  alignItems: "center",
+                  display: "block",
+                  marginBottom: "0.5rem",
+                  fontWeight: "bold",
                 }}
               >
-                <span style={{ fontWeight: p.isHost ? "bold" : "normal" }}>
-                  {p.name}{" "}
-                  {p.isHost && <span style={{ color: "#007bff" }}>(Host)</span>}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {isCurrentUserHost && (
+                Game Mode:
+              </label>
+              <div style={{ display: "flex", gap: "1rem" }}>
+                <label
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.5rem",
+                  }}
+                >
+                  <input
+                    type="radio"
+                    name="gameMode"
+                    value="easy"
+                    checked={gameMode === "easy"}
+                    onChange={(e) =>
+                      setGameMode(e.target.value as "easy" | "hard")
+                    }
+                  />
+                  Easy (Slower)
+                </label>
+                <label
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.5rem",
+                  }}
+                >
+                  <input
+                    type="radio"
+                    name="gameMode"
+                    value="hard"
+                    checked={gameMode === "hard"}
+                    onChange={(e) =>
+                      setGameMode(e.target.value as "easy" | "hard")
+                    }
+                  />
+                  Hard (Faster)
+                </label>
+              </div>
+            </div>
             <button
               onClick={handleStartGame}
               disabled={players.length < MIN_PLAYERS}
-
-              className={
-                players.length < MIN_PLAYERS
-                  ? "navButtonDisabled"
-                  : "navButtonGreen"
-              }
+              style={{
+                backgroundColor:
+                  players.length >= MIN_PLAYERS ? "#28a745" : "#ccc",
+                color: "#fff",
+                padding: "0.5rem 1rem",
+                border: "none",
+                borderRadius: "4px",
+                cursor:
+                  players.length >= MIN_PLAYERS ? "pointer" : "not-allowed",
+              }}
             >
               Start Game
             </button>
-          )}
-          <input type="number" className="input" value={gameLength} onChange={(e) => setGameLength(parseInt(e.target.value))} />
-          <div>
-            {players.length < MIN_PLAYERS
-              ? `Waiting for at least ${MIN_PLAYERS} players to join...`
-              : "All players are ready!"}
           </div>
-          <button className="navButtonGrey" onClick={() => navigate("/lobby")}>Back</button>
+        )}
+        <div style={{ marginTop: "1rem", fontSize: "0.9rem", color: "#555" }}>
+          {players.length < MIN_PLAYERS
+            ? `Waiting for at least ${MIN_PLAYERS} players to join...`
+            : "All players are ready!"}
         </div>
       </div>
-    );
-  }
+    </>
+  );
 }
 
 export default LobbyPage;
