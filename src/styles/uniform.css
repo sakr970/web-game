@@ -22,6 +22,7 @@ body {
     margin: 0 auto;
     padding: 0;
     text-align: center;
+    height: auto;
 }
 
 .navButtonGreen {
@@ -64,6 +65,12 @@ body {
     background-color: #7e7e7e;
     color: white;
     cursor: not-allowed;
+    padding: 15px 32px;
+    text-align: center;
+    text-decoration: none;
+    display: inline-block;
+    border-radius: 8px;
+    width: auto;
 }
 
 .grid {
@@ -108,7 +115,6 @@ body {
 }
 
 .overlay {
-    position: fixed;
     width: 100%;
     top: 0;
     background-color: rgba(0, 0, 0, 0.5);
@@ -144,4 +150,8 @@ margin1 {
 
 .margin3 {
     margin: 3em;
+}
+
+.bold {
+    font-weight: bold;
 }

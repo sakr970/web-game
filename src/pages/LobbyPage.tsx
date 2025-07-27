@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
 import io, { Socket } from "socket.io-client";
 import type { Player } from "../types.ts";
 import { useNavigate, useParams } from "react-router-dom";
@@ -20,7 +19,6 @@ function LobbyPage() {
   const [roomCode, setRoomCode] = useState<string>("");
   const [players, setPlayers] = useState<Player[]>([]);
   const [nameInput, setNameInput] = useState(localStorage.getItem("name") || "");
-  const [gameLength, setGameLength] = useState(localStorage.getItem("gameLength") || 0);
   const [joinCodeInput, setJoinCodeInput] = useState("");
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -285,73 +283,31 @@ function LobbyPage() {
     <>
       {isGameStarting && (
         <div
-          style={{
-            position: "fixed",
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: "rgba(0, 0, 0, 0.5)",
-            display: "flex",
-            justifyContent: "center",
-            alignItems: "center",
-            color: "#fff",
-            fontSize: "1.5rem",
-          }}
+          className="w-full flexCenter"
         >
           Loading...
         </div>
       )}
 
-      <div
-        style={{
-          maxWidth: 400,
-          margin: "2rem auto",
-          padding: "1rem",
-          border: "1px solid #ccc",
-          borderRadius: 8,
-        }}
-      >
-        <h2>Lobby </h2>
-        <div>
-          Room Code: <b>{roomCode}</b>
-        </div>
-        <ul style={{ listStyle: "none", padding: 0 }}>
+      <div className="w-full flexCenter">
+        <div className="grid menu gap1em">
+          <h2>Lobby</h2>
+          <div>
+            Room Code: <b>{roomCode}</b>
+          </div>
           {players.map((p) => (
-            <li
-              key={p.id}
-              style={{
-                margin: "0.5rem 0",
-                display: "flex",
-                alignItems: "center",
-              }}
-            >
-              <span style={{ fontWeight: p.isHost ? "bold" : "normal" }}>
-                {p.name}{" "}
-                {p.isHost && <span style={{ color: "#007bff" }}>(Host)</span>}
-              </span>
-            </li>
+            <span className="gridcolumn">
+              {p.name}{" "}
+              {p.isHost && <span style={{ color: "#007bff" }}>(Host)</span>}
+            </span>
           ))}
-        </ul>
-        {isCurrentUserHost && (
-          <div style={{ marginTop: "1rem" }}>
-            <div style={{ marginBottom: "1rem" }}>
-              <label
-                style={{
-                  display: "block",
-                  marginBottom: "0.5rem",
-                  fontWeight: "bold",
-                }}
-              >
+          {isCurrentUserHost && (
+            <div className="grid gap1em">
+              <label>
                 Game Mode:
               </label>
-              <div style={{ display: "flex", gap: "1rem" }}>
+              <div>
                 <label
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.5rem",
-                  }}
                 >
                   <input
                     type="radio"
@@ -365,11 +321,6 @@ function LobbyPage() {
                   Easy (Slower)
                 </label>
                 <label
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.5rem",
-                  }}
                 >
                   <input
                     type="radio"
@@ -384,28 +335,24 @@ function LobbyPage() {
                 </label>
               </div>
             </div>
-            <button
-              onClick={handleStartGame}
-              disabled={players.length < MIN_PLAYERS}
-              style={{
-                backgroundColor:
-                  players.length >= MIN_PLAYERS ? "#28a745" : "#ccc",
-                color: "#fff",
-                padding: "0.5rem 1rem",
-                border: "none",
-                borderRadius: "4px",
-                cursor:
-                  players.length >= MIN_PLAYERS ? "pointer" : "not-allowed",
-              }}
-            >
-              Start Game
-            </button>
+          )}
+          <div className="flexCenter">
+            {players.length < MIN_PLAYERS
+              ? `Waiting for at least ${MIN_PLAYERS} players to join...`
+              : "All players are ready!"}
           </div>
-        )}
-        <div style={{ marginTop: "1rem", fontSize: "0.9rem", color: "#555" }}>
-          {players.length < MIN_PLAYERS
-            ? `Waiting for at least ${MIN_PLAYERS} players to join...`
-            : "All players are ready!"}
+          <button
+            onClick={handleStartGame}
+            disabled={players.length < MIN_PLAYERS}
+            className={
+              players.length < MIN_PLAYERS
+                ? "navButtonDisabled"
+                : "navButtonGreen"
+            }
+          >
+            Start Game
+          </button>
+          <button className="navButtonGrey" onClick={() => navigate("/lobby")}>Back</button>
         </div>
       </div>
     </>

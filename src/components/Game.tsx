@@ -1,5 +1,7 @@
 import React, { useRef, useEffect, useMemo } from "react";
 import type { GameGrid, GameState, Player } from "../types";
+import Overlay from "./Overlay";
+
 
 // Import all the custom hooks
 import { useGameState } from "../hooks/useGameState";
@@ -158,17 +160,20 @@ const Game: React.FC<GameGrid & GameState> = ({
     backgroundColor: "#000",
     border: "none", // No cell borders
   };
-
+  
   return (
     <div className="game-container">
+    <Overlay
+      currentPlayerId={currentPlayerId}
+      scores={players.map((player) => ({ id: player.id, score: player.score }))}
+    />
       <div className="game-info">
         <div className="players-status">
           {players.map((player) => (
             <div
               key={player.id}
-              className={`player-status ${
-                player.id === currentPlayerId ? "current" : ""
-              } ${!player.isAlive ? "eliminated" : ""}`}
+              className={`player-status ${player.id === currentPlayerId ? "current" : ""
+                } ${!player.isAlive ? "eliminated" : ""}`}
             >
               <strong>
                 {player.name} {player.id === currentPlayerId ? "(You)" : ""}
