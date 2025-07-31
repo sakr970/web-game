@@ -10,21 +10,24 @@ import ResultsPage from "./pages/ResultsPage.tsx";
 import { SelectedOptions } from './components/SelectedOptions.tsx';
 import Options from "./pages/Options.tsx";
 import Solo from "./pages/Solo.tsx";
+import {SocketProvider} from "./utils/SocketContext.tsx";
 
 createRoot(document.getElementById('root')!).render(
     <StrictMode>
-        <SelectedOptions>
-        <Router>
-            <Routes>
-                <Route path="/" element={<LandingPage/>}/>
-                <Route path="/home/:step?" element={<HomePage/>}/>
-                <Route path="/solo" element={<Solo />} />
-                <Route path="/lobby/:step?" element={<LobbyPage />}/>
-                <Route path="/game" element={<GamePage/>}/>
-                <Route path="/results" element={<ResultsPage/>}/>
-                <Route path="/options" element={<Options/>}/>
-            </Routes>
-        </Router>
-        </SelectedOptions>
+        <SocketProvider>
+            <SelectedOptions>
+                <Router>
+                    <Routes>
+                        <Route path="/" element={<LandingPage/>}/>
+                        <Route path="/home/:step?" element={<HomePage/>}/>
+                        <Route path="/solo" element={<Solo/>}/>
+                        <Route path="/lobby/:step?" element={<LobbyPage/>}/>
+                        <Route path="/game" element={<GamePage/>}/>
+                        <Route path="/results" element={<ResultsPage/>}/>
+                        <Route path="/options" element={<Options/>}/>
+                    </Routes>
+                </Router>
+            </SelectedOptions>
+        </SocketProvider>
     </StrictMode>
 )

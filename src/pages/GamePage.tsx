@@ -2,26 +2,41 @@ import React, { useState, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import Game from "../components/Game.tsx";
 import "../styles/GamePage.css";
-import type { GameGrid, GameState, Player, GameEnviroment } from "../types.ts";
+import type {GameGrid, GameState, Player, GameEnviroment, LobbyData, LobbyPlayer} from "../types.ts";
+import {useSocket} from "../utils/SocketContext.tsx";
 
-interface LobbyPlayer {
-    id: string;
-    name: string;
-    isHost: boolean;
-}
-
-interface LobbyData {
-    players: LobbyPlayer[];
-    gameMode: "easy" | "hard";
-    roomCode: string;
-    currentPlayerId: string;
-}
 
 const GamePage: React.FC = () => {
     const location = useLocation();
     const navigate = useNavigate();
     const [gameState, setGameState] = useState<GameState | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+
+    const { socket } = useSocket();
+
+    useEffect(() => {
+        if (!socket || !gameState) {  // Don't set up listener until gameState exists
+            return;
+        }
+
+        const handleReturnToLobby = () => {
+            console.log("Current gameState:", gameState); // Should now show data
+            console.log("Players:", gameState.players);
+
+            navigate("/lobby/room", {
+                state: {
+                    players: gameState.players,
+                    roomCode: location.state?.roomCode
+                }
+            });
+        };
+
+        socket.on("game:returnToLobby", handleReturnToLobby);
+
+        return () => {
+            socket.off("game:returnToLobby", handleReturnToLobby);
+        };
+    }, [socket, gameState, navigate]); // ✅ Include gameState in dependencies
 
     useEffect(() => {
         // Get data from lobby or create demo game
@@ -184,6 +199,12 @@ const GamePage: React.FC = () => {
         gridHeight: gameState.environment.grid.gridHeight,
     };
 
+    const handleReturnToLobby = () => {
+        const roomCode = location.state.roomCode;
+
+        socket?.emit("game:returnToLobby", {roomCode})
+    }
+
     return (
         <div className="game-page">
             <div className="game-header">
@@ -191,7 +212,7 @@ const GamePage: React.FC = () => {
                     Snake Game - {gameState.environment.gameMode.toUpperCase()} Mode
                 </h2>
                 <div className="game-actions">
-                    <button className="btn-secondary" onClick={() => navigate("/lobby")}>
+                    <button className="btn-secondary" onClick={handleReturnToLobby}>
                         ← Back to Lobby
                     </button>
                     <button

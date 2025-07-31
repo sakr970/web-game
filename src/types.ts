@@ -76,3 +76,16 @@ export interface Room {
   gameStarted: boolean;
   gameMode: GameMode;
 }
+
+export interface LobbyData {
+  players: LobbyPlayer[];
+  gameMode: "easy" | "hard";
+  roomCode: string;
+  currentPlayerId: string;
+}
+
+export interface LobbyPlayer {
+  id: string;
+  name: string;
+  isHost: boolean;
+}
