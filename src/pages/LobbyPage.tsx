@@ -27,7 +27,7 @@ function LobbyPage() {
     const [isGameStarting, setIsGameStarting] = useState(false);
 
     const location = useLocation();
-    const { socket } = useSocket();
+    const {socket} = useSocket();
 
     // Ref to keep track of players array
     const playersRef = useRef<Player[]>([]);
@@ -44,8 +44,6 @@ function LobbyPage() {
             setPlayers(lobbyData.players);
             setRoomCode(lobbyData.roomCode);
         }
-
-        console.dir(lobbyData);
     }, [location.state, navigate]);
 
     useEffect(() => {
@@ -270,13 +268,19 @@ function LobbyPage() {
     }
 
     // Step 4: Lobby
-    const isCurrentUserHost = currentId === hostId;
+    const isCurrentUserHost = (localStorage.getItem("isCurrentUserHost") === "true"
+    || currentId ? currentId === hostId : false);
 
     const handleStartGame = () => {
         setIsGameStarting(true);
+
         // Store current player ID in localStorage for game page
         if (currentId) {
             localStorage.setItem("currentPlayerId", currentId);
+
+            if (currentId === hostId) {
+                localStorage.setItem("isCurrentUserHost", "true");
+            }
         }
 
         // Navigate to game page with lobby data
@@ -297,13 +301,10 @@ function LobbyPage() {
     return (
         <>
             {isGameStarting && (
-                <div
-                    className="w-full flexCenter"
-                >
+                <div className="w-full flexCenter">
                     Loading...
                 </div>
             )}
-
             <div className="w-full flexCenter">
                 <div className="grid menu gap1em">
                     <h2>Lobby</h2>
@@ -311,19 +312,18 @@ function LobbyPage() {
                         Room Code: <b>{roomCode}</b>
                     </div>
                     {players.map((p) => (
-                        <span className="gridcolumn">
-              {p.name}{" "}
-                            {p.isHost && <span style={{color: "#007bff"}}>(Host)</span>}
-            </span>
+                        <span key={p.id} className="gridcolumn">
+                        {p.name}{" "}
+                            {p.isHost && (
+                                <span style={{ color: "#007bff" }}>(Host)</span>
+                            )}
+                        </span>
                     ))}
                     {isCurrentUserHost && (
                         <div className="grid gap1em">
-                            <label>
-                                Game Mode:
-                            </label>
+                            <label>Game Mode:</label>
                             <div>
-                                <label
-                                >
+                                <label>
                                     <input
                                         type="radio"
                                         name="gameMode"
@@ -335,8 +335,7 @@ function LobbyPage() {
                                     />
                                     Easy (Slower)
                                 </label>
-                                <label
-                                >
+                                <label>
                                     <input
                                         type="radio"
                                         name="gameMode"
@@ -356,22 +355,28 @@ function LobbyPage() {
                             ? `Waiting for at least ${MIN_PLAYERS} players to join...`
                             : "All players are ready!"}
                     </div>
+                    {isCurrentUserHost && (
+                        <button
+                            onClick={handleStartGame}
+                            disabled={players.length < MIN_PLAYERS}
+                            className={
+                                players.length < MIN_PLAYERS
+                                    ? "navButtonDisabled"
+                                    : "navButtonGreen"
+                            }
+                        >
+                            Start Game
+                        </button>
+                    )}
                     <button
-                        onClick={handleStartGame}
-                        disabled={players.length < MIN_PLAYERS}
-                        className={
-                            players.length < MIN_PLAYERS
-                                ? "navButtonDisabled"
-                                : "navButtonGreen"
-                        }
+                        className="navButtonGrey"
+                        onClick={() => navigate("/home")}
                     >
-                        Start Game
+                        Back
                     </button>
-                    <button className="navButtonGrey" onClick={() => navigate("/home")}>Back</button>
                 </div>
             </div>
         </>
     );
 }
-
 export default LobbyPage;
