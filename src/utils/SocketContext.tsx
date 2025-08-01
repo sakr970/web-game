@@ -1,4 +1,4 @@
-import {createContext, type ReactNode, useContext, useEffect, useState} from "react";
+import {createContext, type ReactNode, useCallback, useContext, useEffect, useState} from "react";
 import io from "socket.io-client";
 
 // Use ReturnType to get the type of what io() returns
@@ -32,10 +32,10 @@ export function SocketProvider({ children }: { children: ReactNode }) {
         };
     }, [reconnectTrigger]);
 
-    const resetConnection = () => {
+    const resetConnection = useCallback(() => {
         setSocket(null);
-        setReconnectTrigger(prev => prev + 1); // Trigger new connection
-    };
+        setReconnectTrigger(prev => prev + 1);
+    }, []);
 
     return (
         <SocketContext.Provider value={{socket, resetConnection}}>

@@ -1,8 +1,7 @@
 import "../styles/uniform.css";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-
-
+import {useSocket} from "../utils/SocketContext.tsx";
 
 type Option = 'chooseGame' | 'solo' | 'multi' | 'options' | 'joinMultiplayer' | 'createMultiplayer';
 
@@ -32,6 +31,7 @@ function ChooseGame({
 function HomePage() {
     const navigate = useNavigate();
     const [selectedOption, setSelectedOption] = useState<Option>('chooseGame');
+    const { resetConnection } = useSocket();
 
     useEffect(() => {
         if (selectedOption === 'options') {
@@ -42,6 +42,10 @@ function HomePage() {
             navigate("/solo");
         }
     }, [selectedOption, navigate]);
+
+    useEffect(() => {
+        resetConnection();
+    }, [resetConnection]);
 
 
     const renderContent = () => {

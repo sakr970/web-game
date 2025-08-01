@@ -27,7 +27,7 @@ function LobbyPage() {
     const [isGameStarting, setIsGameStarting] = useState(false);
 
     const location = useLocation();
-    const { socket, resetConnection } = useSocket();
+    const { socket } = useSocket();
 
     // Ref to keep track of players array
     const playersRef = useRef<Player[]>([]);
@@ -294,12 +294,6 @@ function LobbyPage() {
         socket?.emit("game:start", {roomCode, gameMode, players});
     };
 
-    const handleBackButton = () => {
-        navigate("/home")
-
-        resetConnection();
-    }
-
     return (
         <>
             {isGameStarting && (
@@ -373,7 +367,7 @@ function LobbyPage() {
                     >
                         Start Game
                     </button>
-                    <button className="navButtonGrey" onClick={handleBackButton}>Back</button>
+                    <button className="navButtonGrey" onClick={() => navigate("/home")}>Back</button>
                 </div>
             </div>
         </>
