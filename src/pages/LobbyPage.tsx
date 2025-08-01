@@ -33,18 +33,20 @@ function LobbyPage() {
     const playersRef = useRef<Player[]>([]);
 
     useEffect(() => {
-        // Type the location.state properly
         const lobbyData = location.state as {
             players?: Player[],
-            roomCode: string
+            roomCode: string,
+            hostId?: string // Add this
         } | null;
 
         if (lobbyData?.players?.length) {
-            console.log("Received players from game:", lobbyData.players);
             setPlayers(lobbyData.players);
             setRoomCode(lobbyData.roomCode);
+            if (lobbyData.hostId) {
+                setHostId(lobbyData.hostId); // Restore hostId
+            }
         }
-    }, [location.state, navigate]);
+    }, [location.state]);
 
     useEffect(() => {
         // Early return if socket isn't ready
@@ -79,11 +81,6 @@ function LobbyPage() {
             }) => {
                 console.log("Game started event received:", gameData);
                 setIsGameStarting(true);
-
-                // Store current player ID in localStorage for game page
-                if (currentId) {
-                    localStorage.setItem("currentPlayerId", currentId);
-                }
 
                 // Navigate to game page with lobby data after some delay
                 setTimeout(() => {
@@ -268,8 +265,14 @@ function LobbyPage() {
     }
 
     // Step 4: Lobby
-    const isCurrentUserHost = (localStorage.getItem("isCurrentUserHost") === "true"
-    || currentId ? currentId === hostId : false);
+
+    if (currentId) {
+        localStorage.setItem("currentPlayerId", currentId);
+    } else {
+        setCurrentId(localStorage.getItem("currentPlayerId") ? localStorage.getItem("currentPlayerId") : null);
+    }
+
+    const isCurrentUserHost = currentId === hostId;
 
     const handleStartGame = () => {
         setIsGameStarting(true);
@@ -277,10 +280,6 @@ function LobbyPage() {
         // Store current player ID in localStorage for game page
         if (currentId) {
             localStorage.setItem("currentPlayerId", currentId);
-
-            if (currentId === hostId) {
-                localStorage.setItem("isCurrentUserHost", "true");
-            }
         }
 
         // Navigate to game page with lobby data

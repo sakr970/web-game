@@ -20,13 +20,11 @@ const GamePage: React.FC = () => {
         }
 
         const handleReturnToLobby = () => {
-            console.log("Current gameState:", gameState); // Should now show data
-            console.log("Players:", gameState.players);
-
             navigate("/lobby/room", {
                 state: {
                     players: gameState.players,
-                    roomCode: location.state?.roomCode
+                    roomCode: location.state?.roomCode,
+                    hostId: location.state?.hostId // Pass hostId back
                 }
             });
         };
