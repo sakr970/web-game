@@ -6,6 +6,7 @@ export function getRandomEmptyCell(
   occupied: Set<string>
 ): { x: number; y: number } | null {
   const emptyCells: { x: number; y: number }[] = [];
+
   for (let x = 0; x < width; x++) {
     for (let y = 0; y < height; y++) {
       if (!occupied.has(`${x},${y}`)) {
@@ -13,6 +14,8 @@ export function getRandomEmptyCell(
       }
     }
   }
+
   if (emptyCells.length === 0) return null;
+
   return emptyCells[Math.floor(Math.random() * emptyCells.length)];
 }

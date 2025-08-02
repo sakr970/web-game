@@ -49,7 +49,7 @@ export function useFruitSpawner(
       if (fruit) {
         setFruits((prev) => prev.filter((f) => f.id !== fruit.id));
         // Spawn replacement fruit
-        setTimeout(() => spawnFruit(), 500);
+        setTimeout(() => spawnFruit(), 0);
         return fruit;
       }
       return null;
@@ -61,7 +61,7 @@ export function useFruitSpawner(
   useEffect(() => {
     if (fruits.length < environment.minFruits) {
       for (let i = 0; i < environment.minFruits; i++) {
-        setTimeout(() => spawnFruit(), i * 200);
+        setTimeout(() => spawnFruit(), i * 100);
       }
     }
   }, [fruits.length, environment.minFruits, spawnFruit]);
