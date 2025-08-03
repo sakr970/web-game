@@ -9,7 +9,7 @@ interface UseKeyboardControlsProps {
 
 export function useKeyboardControls({
   currentPlayerId,
-  players,
+  players: players,
   onTogglePause,
 }: UseKeyboardControlsProps) {
   const playersRef = useRef(players);
