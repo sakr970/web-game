@@ -150,6 +150,54 @@
   background: rgba(255, 0, 0, 0.2);
 }
 
+/* Connection Status */
+.connection-status {
+  position: fixed;
+  top: 10px;
+  right: 10px;
+  padding: 0.5rem 1rem;
+  border-radius: 20px;
+  font-size: 0.8rem;
+  font-weight: bold;
+  z-index: 1000;
+}
+
+.connection-status.connected {
+  background: rgba(76, 175, 80, 0.9);
+  color: white;
+}
+
+.connection-status.connecting {
+  background: rgba(255, 193, 7, 0.9);
+  color: black;
+}
+
+.connection-status.disconnected {
+  background: rgba(255, 87, 87, 0.9);
+  color: white;
+}
+
+/* Network Error */
+.network-error {
+  background: rgba(255, 107, 107, 0.1);
+  border: 1px solid rgba(255, 107, 107, 0.3);
+  border-radius: 6px;
+  padding: 0.5rem;
+  text-align: center;
+  animation: fadeInOut 3s ease-in-out;
+}
+
+@keyframes fadeInOut {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  10%,
+  90% {
+    opacity: 1;
+  }
+}
+
 /* Responsive Design */
 @media (max-width: 768px) {
   .game-page {
