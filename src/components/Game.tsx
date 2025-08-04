@@ -26,7 +26,9 @@ const Game: React.FC<GameGrid & GameState> = ({
 
   // Determine if its multiplayer game
   const isMultiplayer =
-    gameData?.isMultiplayer || gameData?.roomCode !== "SOLO";
+    gameData?.isMultiplayer &&
+    gameData?.roomCode &&
+    gameData?.roomCode !== "SOLO";
   const roomCode = gameData?.roomCode;
 
   const { socket } = useSocket();
@@ -47,7 +49,7 @@ const Game: React.FC<GameGrid & GameState> = ({
 
   // Initialize socket connection
   useEffect(() => {
-    if (isMultiplayer) {
+    if (!isMultiplayer) {
       setConnectionStatus("connected");
       return;
     }
@@ -59,9 +61,8 @@ const Game: React.FC<GameGrid & GameState> = ({
     }
 
     console.log("Setting up multiplayer game with existing socket");
-    setConnectionStatus("connected");
-
     setupMultiplayerEventHandlers();
+    setConnectionStatus("connected");
 
     // Cleanup socket
     return () => {
@@ -346,7 +347,7 @@ const Game: React.FC<GameGrid & GameState> = ({
     }
     const moveResult = canMove(player);
     if (!moveResult) {
-      resetPlayer(player);
+      handleCollision(player);
       return;
     }
 
@@ -378,6 +379,13 @@ const Game: React.FC<GameGrid & GameState> = ({
     changedIndices.forEach((index) => updateCellDOM(index));
   };
 
+  // Handle collision logic - update with resetPlayer function
+  const handleCollision = (player: Player) => {
+    if (!canMove(player)) return;
+    // resetPlayer(player);
+  };
+
+  /* example for resetPlayer function
   // Reset player state after collision or death
   const resetPlayer = (player: Player) => {
     const startPosition = [
@@ -414,6 +422,7 @@ const Game: React.FC<GameGrid & GameState> = ({
       });
     }
   };
+  */
 
   // Game loop
   const { togglePause } = useGameLoop({
