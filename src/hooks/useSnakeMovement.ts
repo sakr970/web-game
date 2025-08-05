@@ -25,7 +25,9 @@ export function useSnakeMovement(
   );
 
   const canMove = useCallback(
-    (player: Player): boolean => {
+    (player: Player, isMultiplayer: boolean = false): boolean => {
+      if (isMultiplayer) return true;
+
       const nextX =
         player.posX +
         (player.direction === "left"
@@ -55,17 +57,17 @@ export function useSnakeMovement(
         return false;
       }
 
-      // Check collision with other players
-      for (const otherPlayer of playersRef.current) {
-        if (otherPlayer.id !== player.id && otherPlayer.isAlive) {
-          const collisionWithOther = otherPlayer.snakeBody.some(
-            (segment) => segment.x === nextX && segment.y === nextY
-          );
-          if (collisionWithOther) {
-            return false;
-          }
-        }
-      }
+      // // Check collision with other players
+      // for (const otherPlayer of playersRef.current) {
+      //   if (otherPlayer.id !== player.id && otherPlayer.isAlive) {
+      //     const collisionWithOther = otherPlayer.snakeBody.some(
+      //       (segment) => segment.x === nextX && segment.y === nextY
+      //     );
+      //     if (collisionWithOther) {
+      //       return false;
+      //     }
+      //   }
+      // }
 
       return true;
     },
