@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useSocket } from "../utils/SocketContext";
 import type { Fruit, GameGrid, GameState, Player } from "../types";
@@ -379,82 +379,82 @@ const Game: React.FC<GameGrid & GameState> = ({
     changedIndices.forEach((index) => updateCellDOM(index));
   };
 
-  // Predictive state
-  const [predictedPlayers, setPredictedPlayers] = useState(initialPlayers);
-  const [serverSequence, setServerSequence] = useState(0);
-  const pendingInputs = useRef<
-    Array<{ id: number; input: string; timestamp: number }>
-  >([]);
+  // // Predictive state
+  // const [predictedPlayers, setPredictedPlayers] = useState(initialPlayers);
+  // const [serverSequence, setServerSequence] = useState(0);
+  // const pendingInputs = useRef<
+  //   Array<{ id: number; input: string; timestamp: number }>
+  // >([]);
 
-  // Optimistic movement
-  const handleOptimisticMove = (direction: string) => {
-    if (!isMultiplayer) return;
+  // // Optimistic movement
+  // const handleOptimisticMove = (direction: string) => {
+  //   if (!isMultiplayer) return;
 
-    const inputId = Date.now();
-    const currentPlayer = predictedPlayers.find(
-      (p) => p.id === currentPlayerId
-    );
+  //   const inputId = Date.now();
+  //   const currentPlayer = predictedPlayers.find(
+  //     (p) => p.id === currentPlayerId
+  //   );
 
-    if (currentPlayer) {
-      // Apply movement immediately
-      const newPlayer = { ...currentPlayer };
-      applyMovement(newPlayer, direction);
+  //   if (currentPlayer) {
+  //     // Apply movement immediately
+  //     const newPlayer = { ...currentPlayer };
+  //     applyMovement(newPlayer, direction);
 
-      setPredictedPlayers((prev) =>
-        prev.map((p) => (p.id === currentPlayerId ? newPlayer : p))
-      );
+  //     setPredictedPlayers((prev) =>
+  //       prev.map((p) => (p.id === currentPlayerId ? newPlayer : p))
+  //     );
 
-      // Store input for server reconciliation
-      pendingInputs.current.push({
-        id: inputId,
-        input: direction,
-        timestamp: Date.now(),
-      });
+  //     // Store input for server reconciliation
+  //     pendingInputs.current.push({
+  //       id: inputId,
+  //       input: direction,
+  //       timestamp: Date.now(),
+  //     });
 
-      // Emit optimistic move to server
-      socket.emit("playerInput", {
-        roomCode,
-        playerId: currentPlayerId,
-        input: direction,
-        inputId,
-        timestamp: Date.now(),
-      });
-    }
-  };
+  //     // Emit optimistic move to server
+  //     socket.emit("playerInput", {
+  //       roomCode,
+  //       playerId: currentPlayerId,
+  //       input: direction,
+  //       inputId,
+  //       timestamp: Date.now(),
+  //     });
+  //   }
+  // };
 
-  // Server reconciliation
-  socket.on(
-    "gameState",
-    (data: {
-      players: Player[];
-      fruits: Fruit[];
-      sequence: number;
-      acknowledgedInputs: number[];
-    }) => {
-      setServerSequence(data.sequence);
+  // // Server reconciliation
+  // socket.on(
+  //   "gameState",
+  //   (data: {
+  //     players: Player[];
+  //     fruits: Fruit[];
+  //     sequence: number;
+  //     acknowledgedInputs: number[];
+  //   }) => {
+  //     setServerSequence(data.sequence);
 
-      // Remove acknowledged inputs
-      pendingInputs.current = pendingInputs.current.filter(
-        (input) => !data.acknowledgedInputs.includes(input.id)
-      );
+  //     // Remove acknowledged inputs
+  //     pendingInputs.current = pendingInputs.current.filter(
+  //       (input) => !data.acknowledgedInputs.includes(input.id)
+  //     );
 
-      // Apply server state
-      setPlayers(data.players);
-      setFruits(data.fruits);
+  //     // Apply server state
+  //     setPlayers(data.players);
+  //     setFruits(data.fruits);
 
-      // Re-apply pending inputs
-      let predictedState = [...data.players];
-      const currentPlayer = predictedState.find(
-        (p) => p.id === currentPlayerId
-      );
-      if (currentPlayer) {
-        pendingInputs.current.forEach((input) => {
-          applyMovement(currentPlayer, input.input);
-        });
-      }
-      setPredictedPlayers(predictedState);
-    }
-  );
+  //     // Re-apply pending inputs
+  //     let predictedState = [...data.players];
+  //     const currentPlayer = predictedState.find(
+  //       (p) => p.id === currentPlayerId
+  //     );
+  //     if (currentPlayer) {
+  //       pendingInputs.current.forEach((input) => {
+  //         applyMovement(currentPlayer, input.input);
+  //       });
+  //     }
+  //     setPredictedPlayers(predictedState);
+  //   }
+  // );
 
   // Handle collision logic - update with resetPlayer function
   const handleCollision = (player: Player) => {
