@@ -1,87 +1,138 @@
-import { useCallback, useEffect, useRef } from "react";
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Player } from "../types";
 
 interface UseGameLoopProps {
   players: Player[];
-  move: (player: Player) => void;
+  isMultiplayer: boolean;
+  gameState: any;
+  onMove?: (player: Player) => void;
+  targetFPS?: number;
 }
 
-export function useGameLoop({ players, move }: UseGameLoopProps) {
-  const isGameActiveRef = useRef(true);
-  const playersRef = useRef(players);
-  const lastTimeRef = useRef(0);
-  const moveCounterRef = useRef(0);
-  const frameRef = useRef<number>(0);
+export function useGameLoop({
+  players,
+  isMultiplayer,
+  gameState,
+  onMove,
+  targetFPS = 10, // Snake game typically runs at lower FPS
+}: UseGameLoopProps) {
+  const [isPaused, setIsPaused] = useState(false);
+  const [gameTime, setGameTime] = useState(0);
+  const animationFrameRef = useRef<number | undefined>(undefined);
+  const lastFrameTime = useRef(0);
+  const frameInterval = 1000 / targetFPS;
+  const gameStartTime = useRef(Date.now());
 
-  // Update players ref when props change
-  useEffect(() => {
-    playersRef.current = players;
-  }, [players]);
+  // Smooth interpolation for player movement
+  const interpolateState = useCallback(
+    (currentState: any, targetState: any, alpha: number) => {
+      if (!isMultiplayer) return targetState;
+
+      // For multiplayer, interpolate positions
+      return {
+        ...targetState,
+        players: targetState.players.map(
+          (targetPlayer: Player, index: number) => {
+            const currentPlayer = currentState.players[index];
+            if (!currentPlayer) return targetPlayer;
+
+            return {
+              ...targetPlayer,
+              renderPosX:
+                currentPlayer.posX +
+                (targetPlayer.posX - currentPlayer.posX) * alpha,
+              renderPosY:
+                currentPlayer.posY +
+                (targetPlayer.posY - currentPlayer.posY) * alpha,
+            };
+          }
+        ),
+      };
+    },
+    [isMultiplayer]
+  );
 
   // Optimized game loop
   const gameLoop = useCallback(
-    (timestamp: number) => {
-      if (!isGameActiveRef.current) return;
-
-      const deltaTime = timestamp - lastTimeRef.current;
-      moveCounterRef.current += deltaTime;
-
-      // Move all players based on their individual speeds
-      playersRef.current.forEach((player) => {
-        if (player.isAlive) {
-          const playerSpeed = player.speed || 150; // Default speed
-          if (moveCounterRef.current >= playerSpeed) {
-            move(player);
-          }
-        }
-      });
-
-      // Reset move counter after processing
-      if (moveCounterRef.current >= 150) {
-        moveCounterRef.current = 0;
+    (currentTime: number) => {
+      if (isPaused) {
+        animationFrameRef.current = requestAnimationFrame(gameLoop);
+        return;
       }
 
-      lastTimeRef.current = timestamp;
-      frameRef.current = requestAnimationFrame(gameLoop);
+      // Update game time
+      setGameTime(Date.now() - gameStartTime.current);
+
+      // Control frame rate
+      if (currentTime - lastFrameTime.current < frameInterval) {
+        animationFrameRef.current = requestAnimationFrame(gameLoop);
+        return;
+      }
+
+      lastFrameTime.current = currentTime;
+
+      // For singleplayer, handle movement directly
+      if (!isMultiplayer && onMove) {
+        players.forEach((player) => {
+          if (player.isAlive) {
+            onMove(player);
+          }
+        });
+      }
+
+      // Continue loop
+      animationFrameRef.current = requestAnimationFrame(gameLoop);
     },
-    [move]
+    [isPaused, isMultiplayer, onMove, players, frameInterval]
   );
 
-  // Start game loop
-  useEffect(() => {
-    lastTimeRef.current = performance.now();
-    frameRef.current = requestAnimationFrame(gameLoop);
-
-    return () => {
-      if (frameRef.current) {
-        cancelAnimationFrame(frameRef.current);
-      }
-    };
+  const startLoop = useCallback(() => {
+    if (!animationFrameRef.current) {
+      gameStartTime.current = Date.now();
+      animationFrameRef.current = requestAnimationFrame(gameLoop);
+    }
   }, [gameLoop]);
 
-  // Expose methods to control game loop
-  const pauseGame = useCallback(() => {
-    isGameActiveRef.current = false;
+  const stopLoop = useCallback(() => {
+    if (animationFrameRef.current) {
+      cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = undefined;
+    }
   }, []);
 
-  const resumeGame = useCallback(() => {
-    isGameActiveRef.current = true;
-    lastTimeRef.current = performance.now();
-    frameRef.current = requestAnimationFrame(gameLoop);
-  }, [gameLoop]);
-
   const togglePause = useCallback(() => {
-    if (isGameActiveRef.current) {
-      pauseGame();
-    } else {
-      resumeGame();
+    setIsPaused((prev) => !prev);
+  }, []);
+
+  const resetGame = useCallback(() => {
+    stopLoop();
+    setGameTime(0);
+    setIsPaused(false);
+    gameStartTime.current = Date.now();
+    startLoop();
+  }, [startLoop, stopLoop]);
+
+  // Auto-start the game loop
+  useEffect(() => {
+    startLoop();
+    return stopLoop;
+  }, [startLoop, stopLoop]);
+
+  // Sync pause state
+  useEffect(() => {
+    if (isMultiplayer && gameState?.isPaused !== undefined) {
+      setIsPaused(gameState.isPaused);
     }
-  }, [pauseGame, resumeGame]);
+  }, [isMultiplayer, gameState?.isPaused]);
 
   return {
-    isGameActive: isGameActiveRef.current,
-    pauseGame,
-    resumeGame,
+    isPaused,
+    gameTime,
+    startLoop,
+    stopLoop,
     togglePause,
+    resetGame,
+    interpolateState,
   };
 }
