@@ -150,9 +150,10 @@ const Game: React.FC<GameGrid & GameState> = ({
   // Handle input
   const handleInput = useCallback(
     (direction: string) => {
-      if (!isMultiplayer) {
+      if (isMultiplayer) {
         sendInput(direction);
       } else {
+        // Single player input handling
         const currentPlayer = gameState.players.find(
           (p: Player) => p.id === currentPlayerId
         );
