@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { Fruit, GameGrid, GameState, Player } from "../types";
 import { useSocket } from "../utils/SocketContext";
@@ -12,7 +12,8 @@ import { useConnectionManager } from "../hooks/useConnectionManager";
 import { useResponsiveGrid } from "../hooks/useResponsiveGrid";
 import { useGameRenderer } from "../hooks/useGameRenderer";
 import { useSnakeMovement } from "../hooks/useSnakeMovement";
-import { useFruitSpawner } from "../hooks/useFruitSpawner";
+//import { useFruitSpawner } from "../hooks/useFruitSpawner";
+import { useServerValidation } from "../hooks/useServerValidation";
 
 const Game: React.FC<GameGrid & GameState> = ({
   cellSize,
@@ -39,6 +40,8 @@ const Game: React.FC<GameGrid & GameState> = ({
     return gameData?.currentPlayerId || initialPlayers[0]?.id || "player1";
   }, [gameData?.currentPlayerId, initialPlayers]);
 
+  const [localFruits, setLocalFruits] = useState<Fruit[]>([]);
+
   // Enhanced state management with sync
   const { gameState, sendInput, isStateStale, pendingInputsCount } =
     useGameStateSync(initialPlayers, currentPlayerId, isMultiplayer, roomCode);
@@ -49,8 +52,30 @@ const Game: React.FC<GameGrid & GameState> = ({
     roomCode
   );
 
+  // Server validation for multiplayer
+  const { requestValidation } = useServerValidation(
+    roomCode,
+    isMultiplayer,
+    (state) => {
+      // Update game state on server validation
+      Object.assign(gameState, state);
+    },
+    (playerId, isValid) => {
+      // Handle collision resolution
+      const player = gameState.players.find((p) => p.id === playerId);
+      if (player) {
+        player.isAlive = isValid;
+        if (!isValid) {
+          player.snakeBody = []; // Clear snake body on death
+        }
+      }
+    }
+  );
+
   // Responsive grid sizing
   const responsiveSize = useResponsiveGrid(gridWidth, gridHeight, cellSize);
+
+  const currentFruits = isMultiplayer ? gameState.fruits : localFruits;
 
   // Calculate occupied cells for fruit spawning
   const occupiedCells = useMemo(() => {
@@ -66,7 +91,7 @@ const Game: React.FC<GameGrid & GameState> = ({
     });
 
     // Add fruit positions to prevent spawning fruits on top of each other
-    gameState.fruits.forEach((fruit: Fruit) => {
+    currentFruits.forEach((fruit: Fruit) => {
       occupied.add(`${fruit.position.x},${fruit.position.y}`);
     });
 
@@ -76,22 +101,61 @@ const Game: React.FC<GameGrid & GameState> = ({
     });
 
     return occupied;
-  }, [gameState.players, gameState.fruits, environment]);
+  }, [gameState.players, currentFruits, environment]);
+
+  // Fruit spawning logic
+  const spawnFruit = useCallback(() => {
+    if (!isMultiplayer) {
+      // Single player mode, spawn fruits locally
+      let attempts = 0;
+      let position: { x: number; y: number };
+      do {
+        position = {
+          x: Math.floor(Math.random() * gridWidth),
+          y: Math.floor(Math.random() * gridHeight),
+        };
+        attempts++;
+      } while (
+        occupiedCells.has(`${position.x},${position.y}`) &&
+        attempts < 50
+      );
+      if (attempts < 50) {
+        const newFruit: Fruit = {
+          id: `fruit-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+          position,
+          type: Math.random() < 0.1 ? "bonus" : "normal",
+          points: Math.random() < 0.1 ? 3 : 1,
+          spawnTime: Date.now(),
+        };
+        setLocalFruits((prevFruits) => [...prevFruits, newFruit]);
+      }
+    }
+  }, [isMultiplayer, gridWidth, gridHeight, occupiedCells]);
 
   // Fruit management
-  const { checkFruitCollision } = useFruitSpawner(
-    gridWidth,
-    gridHeight,
-    occupiedCells,
-    gameState.fruits || [],
-    () => {}, // No direct fruit setting in multiplayer
-    environment
+  const checkFruitCollision = useCallback(
+    (x: number, y: number) => {
+      const fruit = currentFruits.find(
+        (f: Fruit) => f.position.x === x && f.position.y === y
+      );
+      if (fruit && !isMultiplayer) {
+        setLocalFruits((prevFruits) =>
+          prevFruits.filter((f) => f.id !== fruit.id)
+        );
+        setTimeout(() => {
+          spawnFruit();
+        }, 100);
+        return fruit;
+      }
+      return null;
+    },
+    [currentFruits, isMultiplayer, spawnFruit]
   );
 
   // DOM rendering
-  const { addCellAt, tracker, cellsRef } = useGameRenderer(
+  const { addCellAt, clearCellAt, tracker, cellsRef } = useGameRenderer(
     responsiveSize,
-    gameState.fruits || []
+    currentFruits
   );
 
   // Snake movement logic
@@ -102,25 +166,97 @@ const Game: React.FC<GameGrid & GameState> = ({
 
   // handle collection logic
   const handleCollision = useCallback(
-    (player: Player) => {
-      player.isAlive = false;
-
+    (
+      player: Player,
+      collisionType: "wall" | "self" | "fruit" | "player" | "obstacle" | "none",
+      position: { x: number; y: number }
+    ) => {
       if (isMultiplayer && socket) {
+        requestValidation("collision", {
+          playerId: player.id,
+          collisionType,
+          position,
+          timestamp: Date.now(),
+        });
         socket.emit("playerCollision", {
           roomCode,
           playerId: player.id,
+          collisionType,
+          position,
           timestamp: Date.now(),
+        });
+      } else {
+        player.isAlive = false;
+        player.snakeBody.forEach((segment) => {
+          clearCellAt(segment.x, segment.y);
         });
       }
     },
-    [isMultiplayer, roomCode, socket]
+    [isMultiplayer, roomCode, socket, requestValidation, clearCellAt]
   );
 
   // Single player move function
   const move = useCallback(
     (player: Player) => {
+      const nextPosition = { x: player.posX, y: player.posY };
+
+      switch (player.direction) {
+        case "up":
+          nextPosition.y -= 1;
+          break;
+        case "down":
+          nextPosition.y += 1;
+          break;
+        case "left":
+          nextPosition.x -= 1;
+          break;
+        case "right":
+          nextPosition.x += 1;
+          break;
+      }
+
       if (!canMove(player, isMultiplayer)) {
-        handleCollision(player);
+        let collisionType:
+          | "wall"
+          | "self"
+          | "fruit"
+          | "player"
+          | "obstacle"
+          | "none" = "none";
+        if (
+          nextPosition.x < 0 ||
+          nextPosition.x >= responsiveSize.actualGridWidth ||
+          nextPosition.y < 0 ||
+          nextPosition.y >= responsiveSize.actualGridHeight
+        ) {
+          collisionType = "wall";
+        } else if (
+          player.snakeBody.some(
+            (segment) =>
+              segment.x === nextPosition.x && segment.y === nextPosition.y
+          )
+        ) {
+          collisionType = "self";
+        } else if (
+          environment?.obstacles?.some(
+            (obstacle) =>
+              obstacle.x === nextPosition.x && obstacle.y === nextPosition.y
+          )
+        ) {
+          collisionType = "obstacle";
+        } else if (
+          gameState.players.some(
+            (p) =>
+              p.id !== player.id &&
+              p.snakeBody.some(
+                (segment) =>
+                  segment.x === nextPosition.x && segment.y === nextPosition.y
+              )
+          )
+        ) {
+          collisionType = "player";
+        }
+        handleCollision(player, collisionType, nextPosition);
         return;
       }
 
@@ -135,6 +271,10 @@ const Game: React.FC<GameGrid & GameState> = ({
       checkFruitCollision,
       tracker,
       addCellAt,
+      responsiveSize.actualGridWidth,
+      responsiveSize.actualGridHeight,
+      gameState.players,
+      environment,
     ]
   );
 
@@ -150,10 +290,13 @@ const Game: React.FC<GameGrid & GameState> = ({
   // Handle input
   const handleInput = useCallback(
     (direction: string) => {
+      const validDirections = ["up", "down", "left", "right"];
+      if (!validDirections.includes(direction)) return;
+
       if (isMultiplayer) {
         sendInput(direction);
       } else {
-        // Single player input handling
+        // Direct application for single player
         const currentPlayer = gameState.players.find(
           (p: Player) => p.id === currentPlayerId
         );
@@ -164,7 +307,7 @@ const Game: React.FC<GameGrid & GameState> = ({
             left: "right",
             right: "left",
           };
-          if (opposites[direction] === currentPlayer.direction) {
+          if (opposites[direction] !== currentPlayer.direction) {
             currentPlayer.direction = direction as Player["direction"];
           }
         }
@@ -182,6 +325,16 @@ const Game: React.FC<GameGrid & GameState> = ({
     isMultiplayer,
   });
 
+  // Initialize fruits
+  useEffect(() => {
+    if (!isMultiplayer && localFruits.length < environment.minFruits) {
+      const fruitsToSpawn = environment.minFruits - localFruits.length;
+      for (let i = 0; i < fruitsToSpawn; i++) {
+        setTimeout(() => spawnFruit(), i * 100);
+      }
+    }
+  }, [isMultiplayer, localFruits.length, environment.minFruits, spawnFruit]);
+
   // Initialize all snakes on first render
   useEffect(() => {
     gameState.players.forEach((player: Player) => {
@@ -192,7 +345,11 @@ const Game: React.FC<GameGrid & GameState> = ({
         });
       }
     });
-  }, [gameState.players, addCellAt]);
+
+    currentFruits.forEach((fruit: Fruit) => {
+      addCellAt(fruit.position.x, fruit.position.y, "fruit");
+    });
+  }, [gameState.players, currentFruits, addCellAt]);
 
   // handle game end condition
   useEffect(() => {
@@ -213,6 +370,24 @@ const Game: React.FC<GameGrid & GameState> = ({
       }, 2000);
     }
   }, [gameState.players, isMultiplayer, navigate]);
+
+  const handleReset = useCallback(() => {
+    for (let y = 0; y < responsiveSize.actualGridHeight; y++) {
+      for (let x = 0; x < responsiveSize.actualGridWidth; x++) {
+        clearCellAt(x, y);
+      }
+    }
+    if (!isMultiplayer) {
+      setLocalFruits([]);
+    }
+    resetGame();
+  }, [
+    responsiveSize.actualGridHeight,
+    responsiveSize.actualGridWidth,
+    clearCellAt,
+    isMultiplayer,
+    resetGame,
+  ]);
 
   // Connection status updates
   const renderConnectionStatus = () => {
@@ -277,7 +452,7 @@ const Game: React.FC<GameGrid & GameState> = ({
           <button className="btn-secondary" onClick={togglePause}>
             {isPaused ? "Resume" : "Pause"}
           </button>
-          <button className="btn-secondary" onClick={resetGame}>
+          <button className="btn-secondary" onClick={handleReset}>
             Reset
           </button>
           <button className="btn-secondary" onClick={() => navigate("/lobby")}>

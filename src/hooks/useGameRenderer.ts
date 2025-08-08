@@ -17,7 +17,7 @@ export function useGameRenderer(
       responsiveSize.actualGridWidth * responsiveSize.actualGridHeight
     )
   );
-  const cellsRef = useRef<HTMLDivElement[]>([]);
+  const cellsRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     trackerRef.current = new CellTracker(
@@ -28,7 +28,7 @@ export function useGameRenderer(
   const updateCellDOM = useCallback(
     (index: number) => {
       const cell = trackerRef.current.getCell(index);
-      const domCell = cellsRef.current[index];
+      const domCell = cellsRef.current?.children[index] as HTMLDivElement;
 
       if (domCell) {
         // Check if there's a fruit at this position
@@ -65,39 +65,66 @@ export function useGameRenderer(
     (
       x: number,
       y: number,
-      type: "head" | "body" | "nothing",
-      player: Player
+      type: "head" | "body" | "nothing" | "fruit",
+      player?: Player
     ) => {
       if (type === "nothing") return;
 
       const index = coordinateToIndex(x, y);
-      const cell: PlayerCell = {
-        playerId: player.id,
-        lifetime: 9999, // High value since we manage snake body manually
-        index,
-        type,
-        color: type === "head" ? player.colorHead : player.colorBody,
-      };
+      const cell = cellsRef.current?.children[index] as HTMLDivElement;
 
-      trackerRef.current.setCell(index, cell);
-    },
-    [coordinateToIndex]
-  );
+      if (cell) {
+        if (type === "fruit") {
+          const fruit = fruits.find(
+            (f) => f.position.x === x && f.position.y === y
+          );
+          cell.className = "cell fruit";
+          cell.style.backgroundColor =
+            fruit?.type === "bonus" ? "#FFD700" : "#FF4444";
+          cell.style.borderRadius = "50%";
+        } else if (player) {
+          cell.className = `cell ${type}`;
+          cell.style.backgroundColor =
+            type === "head" ? player.colorHead : player.colorBody;
+          cell.style.borderRadius = type === "head" ? "50%" : "2px";
 
-  const registerCell = useCallback(
-    (index: number, element: HTMLDivElement | null) => {
-      if (element) {
-        cellsRef.current[index] = element;
+          const playerCell: PlayerCell = {
+            playerId: player.id,
+            lifetime: 9999, // High value since we manage snake body manually
+            index,
+            type: type as "head" | "body",
+            color: type === "head" ? player.colorHead : player.colorBody,
+          };
+
+          trackerRef.current.setCell(index, playerCell);
+        }
       }
     },
-    []
+    [coordinateToIndex, fruits]
+  );
+
+  const clearCellAt = useCallback(
+    (x: number, y: number) => {
+      if (!cellsRef.current) return;
+
+      const index = coordinateToIndex(x, y);
+      const cell = cellsRef.current.children[index] as HTMLDivElement;
+
+      if (cell) {
+        cell.className = "cell";
+        cell.style.backgroundColor = "#000";
+        cell.style.borderRadius = "1px";
+        trackerRef.current.setCell(index, null);
+      }
+    },
+    [coordinateToIndex]
   );
 
   return {
     updateCellDOM,
     addCellAt,
     coordinateToIndex,
-    registerCell,
+    clearCellAt,
     tracker: trackerRef.current,
     cellsRef, // Expose cellsRef for direct access
   };

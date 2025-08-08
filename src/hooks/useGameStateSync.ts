@@ -49,12 +49,22 @@ export function useGameStateSync(
       setServerState(newServerState);
       lastServerUpdate.current = Date.now();
 
+      // Server state is always authoritative
+      const wasCorrection =
+        Math.abs(newServerState.sequence - predictedState.sequence) > 1;
+
+      if (wasCorrection) {
+        setPredictedState(newServerState);
+        pendingInputs.current = [];
+        return;
+      }
+
       // Remove acknowledged inputs
       pendingInputs.current = pendingInputs.current.filter(
         (input) => !acknowledgedInputs.includes(input.id)
       );
 
-      // Reapply pending inputs to predicted state
+      // Apply gradual correction for smooth gameplay
       if (isMultiplayer && pendingInputs.current.length > 0) {
         const predictedPlayers = [...newServerState.players];
         const currentPlayer = predictedPlayers.find(
@@ -74,7 +84,7 @@ export function useGameStateSync(
         setPredictedState(newServerState);
       }
     },
-    [currentPlayerId, isMultiplayer]
+    [currentPlayerId, isMultiplayer, predictedState.sequence]
   );
 
   // Apply movement prediction locally
