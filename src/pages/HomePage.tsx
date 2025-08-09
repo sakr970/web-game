@@ -44,7 +44,13 @@ function HomePage() {
     }, [selectedOption, navigate]);
 
     useEffect(() => {
-        resetConnection();
+        // Only reset connection when explicitly requested via URL parameter
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('reset') === 'true') {
+            resetConnection();
+            // Clean up URL parameter
+            window.history.replaceState({}, '', window.location.pathname);
+        }
     }, [resetConnection]);
 
 

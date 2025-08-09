@@ -1,120 +1,126 @@
 import React, { useState, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import Game from "../components/Game.tsx";
+import Game from "../components/Game";
 import "../styles/GamePage.css";
-import type {GameGrid, GameState, Player, GameEnviroment, LobbyData, LobbyPlayer} from "../types.ts";
-import {useSocket} from "../utils/SocketContext.tsx";
-
+import type { GameGrid, GameState, Player, GameEnviroment, LobbyData, LobbyPlayer, Fruit, GameMode } from "../types";
+import { useSocket } from "../utils/SocketContext";
+import { SPEED_CONFIG } from "../constants";
 
 const GamePage: React.FC = () => {
     const location = useLocation();
     const navigate = useNavigate();
     const [gameState, setGameState] = useState<GameState | null>(null);
     const [isLoading, setIsLoading] = useState(true);
-
     const { socket } = useSocket();
 
-    useEffect(() => {
-        if (!socket || !gameState) {  // Don't set up listener until gameState exists
-            return;
-        }
+    // Store lobby data for return navigation
+    const [lobbyData, setLobbyData] = useState<{
+        roomCode?: string;
+        hostId?: string;
+        gameMode?: string;
+        currentPlayerId?: string;
+    }>({});
 
-        const handleReturnToLobby = () => {
+    useEffect(() => {
+        if (!socket) return;
+
+        // Handle game started event (from server)
+        const handleGameStarted = (data: {
+            gridWidth: number;
+            gridHeight: number;
+            gameMode: string;
+            initialState?: {
+                players: Player[];
+                fruits: Fruit[];
+            };
+        }) => {
+            console.log("Game initialization from server:", data);
+
+            const environment: GameEnviroment = {
+                grid: {
+                    gridWidth: data.gridWidth || 50,
+                    gridHeight: data.gridHeight || 30,
+                    cellSize: 16,
+                },
+                gameMode: data.gameMode as GameMode,
+                maxFruits: data.gameMode === "hard" ? 12 : 8,
+                minFruits: data.gameMode === "hard" ? 6 : 4,
+                obstacles: [],
+            };
+
+            // Use initial state from server
+            if (data.initialState) {
+                setGameState({
+                    players: data.initialState.players,
+                    fruits: data.initialState.fruits,
+                    isGameOver: false,
+                    gameStartTime: Date.now(),
+                    environment,
+                });
+
+                setIsLoading(false);
+            }
+        };
+
+        // Server response handler - navigates back to lobby when server confirms
+        const handleServerReturnToLobby = () => {
+            const lobbyPlayers: LobbyPlayer[] = gameState?.players.map(p => ({
+                id: p.id,
+                name: p.name,
+                isHost: p.isHost
+            })) || [];
+
             navigate("/lobby/room", {
                 state: {
-                    players: gameState.players,
-                    roomCode: location.state?.roomCode,
-                    hostId: location.state?.hostId // Pass hostId back
+                    players: lobbyPlayers,
+                    roomCode: lobbyData.roomCode,
+                    hostId: lobbyData.hostId,
+                    gameMode: lobbyData.gameMode,
+                    currentPlayerId: lobbyData.currentPlayerId,
                 }
             });
         };
 
-        socket.on("game:returnToLobby", handleReturnToLobby);
+        socket.on("game:started", handleGameStarted);
+        socket.on("game:returnToLobby", handleServerReturnToLobby);
 
         return () => {
-            socket.off("game:returnToLobby", handleReturnToLobby);
+            socket.off("game:started", handleGameStarted);
+            socket.off("game:returnToLobby", handleServerReturnToLobby);
         };
-    }, [socket, gameState, navigate]); // ✅ Include gameState in dependencies
+    }, [socket, navigate, gameState, lobbyData]);
 
+    // Handle navigation from lobby and store lobby data
     useEffect(() => {
-        // Get data from lobby or create demo game
-        const lobbyData = location.state as LobbyData | null;
+        const navData = location.state as LobbyData | null;
 
-        if (lobbyData) {
-            // Initialize game with lobby data
-            initializeGameFromLobby(lobbyData);
+        if (navData) {
+            // Store lobby data for return navigation
+            setLobbyData({
+                roomCode: navData.roomCode,
+                hostId: navData.hostId,
+                gameMode: navData.gameMode,
+                currentPlayerId: navData.currentPlayerId,
+            });
+
+            // For multiplayer games coming from lobby
+            console.log("Initializing from lobby data:", navData);
+
+            // Store current player ID
+            if (navData.currentPlayerId) {
+                localStorage.setItem("currentPlayerId", navData.currentPlayerId);
+            }
+
+            // Request game state from server
+            if (socket && navData.roomCode) {
+                console.log("Requesting game state from server...");
+                socket.emit("game:requestState", { roomCode: navData.roomCode });
+            }
         } else {
-            // Create demo game
+            // Single player demo
             initializeDemoGame();
         }
-        setIsLoading(false);
-    }, [location.state]);
-
-    const initializeGameFromLobby = (lobbyData: LobbyData) => {
-        const colors = ["#4CAF50", "#2196F3", "#FF9800", "#E91E63"];
-        const startPositions = [
-            { x: 8, y: 8 },
-            { x: 40, y: 8 },
-            { x: 8, y: 22 },
-            { x: 40, y: 22 },
-        ];
-
-        const players: Player[] = lobbyData.players.map(
-            (lobbyPlayer: LobbyPlayer, index: number) => ({
-                id: lobbyPlayer.id,
-                name: lobbyPlayer.name,
-                isHost: lobbyPlayer.isHost,
-                length: 3,
-                speed: lobbyData.gameMode === "hard" ? 100 : 150,
-                colorHead: colors[index % colors.length],
-                colorBody: colors[index % colors.length],
-                posX: startPositions[index % startPositions.length].x,
-                posY: startPositions[index % startPositions.length].y,
-                direction: index % 2 === 0 ? "right" : "left",
-                snakeBody: [
-                    startPositions[index % startPositions.length],
-                    {
-                        x:
-                            startPositions[index % startPositions.length].x -
-                            (index % 2 === 0 ? 1 : -1),
-                        y: startPositions[index % startPositions.length].y,
-                    },
-                    {
-                        x:
-                            startPositions[index % startPositions.length].x -
-                            (index % 2 === 0 ? 2 : -2),
-                        y: startPositions[index % startPositions.length].y,
-                    },
-                ],
-                score: 0,
-                isAlive: true,
-                isHead: true,
-            })
-        );
-
-        // Store current player ID
-        localStorage.setItem("currentPlayerId", lobbyData.currentPlayerId);
-
-        const environment: GameEnviroment = {
-            grid: {
-                gridWidth: 50,
-                gridHeight: 30,
-                cellSize: 16,
-            },
-            gameMode: lobbyData.gameMode,
-            maxFruits: lobbyData.gameMode === "hard" ? 12 : 8,
-            minFruits: lobbyData.gameMode === "hard" ? 6 : 4,
-            obstacles: [], // Static obstacles for later
-        };
-
-        setGameState({
-            players,
-            fruits: [],
-            isGameOver: false,
-            gameStartTime: Date.now(),
-            environment,
-        });
-    };
+    }, [location.state, socket]);
 
     const initializeDemoGame = () => {
         const demoPlayers: Player[] = [
@@ -123,7 +129,7 @@ const GamePage: React.FC = () => {
                 name: "Player 1",
                 isHost: true,
                 length: 3,
-                speed: 150,
+                speed: SPEED_CONFIG.INITIAL_SPEED.EASY,
                 colorHead: "#4CAF50",
                 colorBody: "#4CAF50",
                 posX: 12,
@@ -137,28 +143,8 @@ const GamePage: React.FC = () => {
                 score: 0,
                 isAlive: true,
             },
-            //   {
-            //     id: "demo2",
-            //     name: "Player 2",
-            //     isHost: false,
-            //     length: 3,
-            //     speed: 150,
-            //     colorHead: "#2196F3",
-            //     colorBody: "#2196F3",
-            //     posX: 22,
-            //     posY: 12,
-            //     direction: "left",
-            //     snakeBody: [
-            //       { x: 22, y: 12 },
-            //       { x: 23, y: 12 },
-            //       { x: 24, y: 12 },
-            //     ],
-            //     score: 0,
-            //     isAlive: true,
-            //   },
         ];
 
-        // Set demo current player
         localStorage.setItem("currentPlayerId", "demo1");
 
         const environment: GameEnviroment = {
@@ -180,13 +166,31 @@ const GamePage: React.FC = () => {
             gameStartTime: Date.now(),
             environment,
         });
+
+        setIsLoading(false);
+    };
+
+    // Button click handler - sends command to server
+    const handleReturnToLobbyClick = () => {
+        if (lobbyData.roomCode) {
+            socket?.emit("game:returnToLobby", { roomCode: lobbyData.roomCode });
+        } else {
+            // Fallback for single player
+            navigate("/");
+        }
+    };
+
+    // Quit handler - disconnects and goes to lobby page
+    const handleQuit = () => {
+        // Navigate to home with reset parameter to disconnect from socket
+        navigate("/home?reset=true");
     };
 
     if (isLoading || !gameState) {
         return (
             <div className="game-loading">
                 <div className="loading-spinner"></div>
-                <p>Loading Game...</p>
+                <p>Waiting for server game initialization...</p>
             </div>
         );
     }
@@ -197,33 +201,37 @@ const GamePage: React.FC = () => {
         gridHeight: gameState.environment.grid.gridHeight,
     };
 
-    const handleReturnToLobby = () => {
-        const roomCode = location.state.roomCode;
-
-        socket?.emit("game:returnToLobby", {roomCode})
-    }
+    const isMultiplayer = !!(lobbyData.roomCode);
 
     return (
         <div className="game-page">
             <div className="game-header">
-                <h2>
-                    Snake Game - {gameState.environment.gameMode.toUpperCase()} Mode
-                </h2>
+                <h2>Snake Battle</h2>
                 <div className="game-actions">
-                    <button className="btn-secondary" onClick={handleReturnToLobby}>
-                        ← Back to Lobby
-                    </button>
-                    <button
-                        className="btn-primary"
-                        onClick={() => window.location.reload()}
-                    >
-                        🔄 Restart
+                    <button onClick={handleReturnToLobbyClick} className="btn-secondary">
+                        Return to Lobby
                     </button>
                 </div>
             </div>
-
-            {/* Game Component */}
-            <Game {...gridProps} {...gameState} />
+            <div className="game-container">
+                <Game
+                    // Spread GameGrid props
+                    cellSize={gridProps.cellSize}
+                    gridWidth={gridProps.gridWidth}
+                    gridHeight={gridProps.gridHeight}
+                    // Spread GameState props
+                    players={gameState.players}
+                    fruits={gameState.fruits}
+                    isGameOver={gameState.isGameOver}
+                    gameStartTime={gameState.gameStartTime}
+                    environment={gameState.environment}
+                    // Additional props
+                    roomCode={lobbyData.roomCode}
+                    isMultiplayer={isMultiplayer}
+                    onReturnToLobby={handleReturnToLobbyClick}
+                    onQuit={handleQuit}
+                />
+            </div>
         </div>
     );
 };
