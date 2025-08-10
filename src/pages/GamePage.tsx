@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import Game from "../components/Game";
 import "../styles/GamePage.css";
 import type { GameGrid, GameState, Player, GameEnviroment, LobbyData, LobbyPlayer, Fruit, GameMode } from "../types";
-import { useSocket } from "../utils/SocketContext";
+import { useSocket } from "../hooks/useSocket";
 import { SPEED_CONFIG } from "../constants";
 
 const GamePage: React.FC = () => {
@@ -12,6 +12,7 @@ const GamePage: React.FC = () => {
     const [gameState, setGameState] = useState<GameState | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const { socket } = useSocket();
+    const gameStateRequested = useRef(false);
 
     // Store lobby data for return navigation
     const [lobbyData, setLobbyData] = useState<{
@@ -112,8 +113,9 @@ const GamePage: React.FC = () => {
             }
 
             // Request game state from server
-            if (socket && navData.roomCode) {
+            if (socket && navData.roomCode && !gameStateRequested.current) {
                 console.log("Requesting game state from server...");
+                gameStateRequested.current = true;
                 socket.emit("game:requestState", { roomCode: navData.roomCode });
             }
         } else {
@@ -129,7 +131,8 @@ const GamePage: React.FC = () => {
                 name: "Player 1",
                 isHost: true,
                 length: 3,
-                speed: SPEED_CONFIG.INITIAL_SPEED.EASY,
+                moveInterval: SPEED_CONFIG.INITIAL_MOVE_INTERVAL.EASY,
+                ticksSinceLastMove: 0,
                 colorHead: "#4CAF50",
                 colorBody: "#4CAF50",
                 posX: 12,

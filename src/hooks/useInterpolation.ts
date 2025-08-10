@@ -21,7 +21,7 @@ interface UseInterpolationProps {
 }
 
 export function useInterpolation({
-                                     interpolationDelay = 100, // 100ms behind for smooth interpolation
+                                     interpolationDelay = 20, // 20ms behind for smooth interpolation (minimal lag)
                                      bufferSize = 10,
                                  }: UseInterpolationProps = {}) {
     const buffers = useRef<Map<string, InterpolationBuffer>>(new Map());
@@ -216,6 +216,10 @@ export function useInterpolation({
             buffer.states = buffer.states.filter(
                 (state) => state.timestamp > cutoffTime
             );
+            // Remove empty buffers to prevent memory leaks
+            if (buffer.states.length === 0) {
+                buffers.current.delete(buffer.playerId);
+            }
         }
     }, [interpolationDelay]);
 
@@ -253,9 +257,30 @@ export function useInterpolation({
         return deltaTime;
     }, [interpolationDelay]);
 
-    // Cleanup effect
+    // Cleanup effect - run during idle time instead of fixed intervals
     useEffect(() => {
-        const interval = setInterval(cleanupOldStates, 1000);
+        let cleanupScheduled = false;
+        
+        const scheduleCleanup = () => {
+            if (cleanupScheduled) return;
+            cleanupScheduled = true;
+            
+            // Use requestIdleCallback if available, otherwise use requestAnimationFrame
+            if ('requestIdleCallback' in window) {
+                (window as Window & {requestIdleCallback?: (callback: () => void) => void}).requestIdleCallback?.(() => {
+                    cleanupOldStates();
+                    cleanupScheduled = false;
+                });
+            } else {
+                requestAnimationFrame(() => {
+                    cleanupOldStates();
+                    cleanupScheduled = false;
+                });
+            }
+        };
+        
+        // Schedule cleanup every few seconds, but only during idle time
+        const interval = setInterval(scheduleCleanup, 3000);
         return () => clearInterval(interval);
     }, [cleanupOldStates]);
 

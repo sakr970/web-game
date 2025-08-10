@@ -1,5 +1,5 @@
 import { useEffect, useCallback, useRef, useState } from "react";
-import { useSocket } from "../utils/SocketContext";
+import { useSocket } from "./useSocket";
 import type { Player, Fruit } from "../types";
 
 interface UseMultiplayerProps {
@@ -236,5 +236,6 @@ export function useMultiplayer({
     isConnected,
     inputSequence: inputSequence.current,
     lastProcessedSequence: lastProcessedSequence.current,
+    predictedState: predictedState.current,
   };
 }

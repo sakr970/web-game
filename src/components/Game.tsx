@@ -285,7 +285,7 @@ const Game: React.FC<GameProps> = ({
         currentDirection.current = newDirection;
 
         if (isMultiplayer) {
-          // Send input to server
+          // Send input to server (prediction is handled internally by useMultiplayer)
           sendInput(newDirection as Direction);
         } else {
           // Update local player direction
@@ -331,7 +331,7 @@ const Game: React.FC<GameProps> = ({
   // ============================================
 
   const { pauseGame } = useGameLoop({
-    players,
+    players: isMultiplayer ? [] : players, // Disable local game loop in multiplayer
     move: handleMove,
     currentPlayerId: isMultiplayer ? currentPlayerId : undefined,
     isMultiplayer,
@@ -346,7 +346,7 @@ const Game: React.FC<GameProps> = ({
 
     let animationId: number;
     const interpolationLoop = (timestamp: number) => {
-      // Throttle to 30 FPS for interpolation (reduced from 60 FPS)
+      // Throttle to ~30 FPS for interpolation
       if (timestamp - lastRenderTime.current < 33.33) {
         animationId = requestAnimationFrame(interpolationLoop);
         return;

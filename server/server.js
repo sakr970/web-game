@@ -16,13 +16,17 @@ const TICK_INTERVAL = 1000 / GAME_TICK_RATE;
 const app = express();
 const server = createServer(app);
 
-// Configure Socket.io with CORS
+// Configure Socket.io with CORS and optimized settings
 const io = new Server(server, {
     cors: {
         origin: ["http://localhost:3000", "http://127.0.0.1:3000"],
         methods: ["GET", "POST"],
         credentials: true,
     },
+    // Optimize for low latency
+    pingTimeout: 60000,
+    pingInterval: 25000,
+    transports: ['websocket'], // Force WebSocket for lowest latency
 });
 
 // Middleware
@@ -48,10 +52,10 @@ class GameRoom {
         this.inputBuffer = new Map(); // playerId -> array of inputs
         this.isRunning = false;
 
-        // Speed configuration
-        this.initialSpeed = gameMode === "hard" ? 100 : 150;
-        this.minSpeed = 80;
-        this.speedDecreasePerScore = 5;
+        // Speed configuration - now in ticks instead of milliseconds
+        this.initialMoveInterval = gameMode === "hard" ? 6 : 9; // ticks between moves
+        this.minMoveInterval = 5; // fastest speed (5 ticks = 83.3ms)
+        this.intervalDecreasePerScore = 1; // decrease interval every 5 points
     }
 
     addPlayer(socketId, playerData) {
@@ -81,7 +85,8 @@ class GameRoom {
             ],
             length: 3,
             score: 0,
-            speed: this.initialSpeed,
+            moveInterval: this.initialMoveInterval,
+            ticksSinceLastMove: 0,
             isAlive: true,
             colorHead: colors[index % colors.length],
             colorBody: colors[index % colors.length],
@@ -118,13 +123,9 @@ class GameRoom {
 
     gameTick() {
         const currentTime = Date.now();
-        const deltaTime = currentTime - this.lastTickTime;
-
-        // Process all buffered inputs
-        this.processInputs();
 
         // Update game state
-        this.updateGameState(currentTime);
+        this.updateGameState();
 
         // Check for game over
         const alivePlayers = Array.from(this.players.values()).filter(p => p.isAlive);
@@ -179,13 +180,18 @@ class GameRoom {
         }
     }
 
-    updateGameState(currentTime) {
+    updateGameState() {
         for (const player of this.players.values()) {
             if (!player.isAlive) continue;
 
-            // Check if it's time to move this player
-            const timeSinceLastMove = currentTime - player.lastMoveTime;
-            if (timeSinceLastMove < player.speed) continue;
+            // Increment tick counter for this player
+            player.ticksSinceLastMove++;
+            
+            // Check if it's time to move this player (based on ticks)
+            if (player.ticksSinceLastMove < player.moveInterval) continue;
+            
+            // Reset tick counter
+            player.ticksSinceLastMove = 0;
 
             // Apply the next direction
             if (player.nextDirection) {
@@ -226,7 +232,6 @@ class GameRoom {
                 );
                 if (collision) {
                     this.killPlayer(player);
-                    continue;
                 }
             }
 
@@ -242,9 +247,11 @@ class GameRoom {
                     // Eat fruit
                     player.score += fruit.points;
                     player.length++;
-                    player.speed = Math.max(
-                        this.minSpeed,
-                        this.initialSpeed - (player.score * this.speedDecreasePerScore)
+                    // Decrease move interval (increase speed) every 5 points
+                    const intervalDecrease = Math.floor(player.score / 5) * this.intervalDecreasePerScore;
+                    player.moveInterval = Math.max(
+                        this.minMoveInterval,
+                        this.initialMoveInterval - intervalDecrease
                     );
 
                     // Remove fruit
@@ -269,7 +276,7 @@ class GameRoom {
             }
 
             // Update last move time
-            player.lastMoveTime = currentTime;
+            // Keep lastMoveTime for compatibility, but it's no longer used for timing
         }
 
         // Spawn new fruits if needed
@@ -313,9 +320,9 @@ class GameRoom {
             player.score += eatenFruit.points;
             player.length++;
 
-            // Update speed
-            const speedDecrease = Math.floor(player.score / 5) * this.speedDecreasePerScore;
-            player.speed = Math.max(this.minSpeed, this.initialSpeed - speedDecrease);
+            // Update move interval (decrease interval = increase speed)
+            const intervalDecrease = Math.floor(player.score / 5) * this.intervalDecreasePerScore;
+            player.moveInterval = Math.max(this.minMoveInterval, this.initialMoveInterval - intervalDecrease);
 
             // Remove fruit and spawn new one
             this.fruits = this.fruits.filter(f => f.id !== eatenFruit.id);
@@ -486,10 +493,11 @@ class GameRoom {
     }
 
     handlePlayerInput(playerId, input) {
-        const buffer = this.inputBuffer.get(playerId);
-        if (buffer) {
-            buffer.push(input);
-        }
+        const player = this.players.get(playerId);
+        if (!player || !player.isAlive) return;
+
+        // Process input immediately instead of buffering
+        this.applyInput(player, input);
     }
 }
 
@@ -575,7 +583,7 @@ io.on("connection", (socket) => {
         const updatedPlayers = getRoomUsersData(roomCode);
         io.to(roomCode).emit("player:update", updatedPlayers);
 
-        console.log(`${player.name} joined room ${roomCode}`);
+        console.log(`[${socket.id}] ${player.name} joined room ${roomCode}`);
     });
 
     // Handle game start

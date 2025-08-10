@@ -7,7 +7,9 @@ export type Player = {
   name: string;
   isHost: boolean;
   length: number;
-  speed: number;
+  speed?: number; // Legacy field for compatibility
+  moveInterval: number; // Ticks between moves (new tick-based timing)
+  ticksSinceLastMove: number; // Current tick counter
   colorHead: string;
   colorBody: string;
   posX: number;
@@ -19,7 +21,7 @@ export type Player = {
   score: number;
   isAlive: boolean;
   inputSequence?: number; // Last processed input sequence number
-  lastMoveTime?: number; // For server timing
+  lastMoveTime?: number; // For server timing (legacy)
 };
 
 export type Fruit = {

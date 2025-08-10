@@ -1,7 +1,7 @@
 import "../styles/uniform.css";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import {useSocket} from "../utils/SocketContext.tsx";
+import {useSocket} from "../hooks/useSocket";
 
 type Option = 'chooseGame' | 'solo' | 'multi' | 'options' | 'joinMultiplayer' | 'createMultiplayer';
 

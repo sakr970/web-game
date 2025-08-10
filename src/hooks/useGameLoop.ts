@@ -34,7 +34,7 @@ export function useGameLoop({
 
   // Optimized game loop with per-player timing
   const gameLoop = useCallback(
-      (timestamp: number) => {
+      () => {
         if (!isGameActiveRef.current) return;
 
         // CRITICAL FIX: In multiplayer, ONLY move the current player
@@ -49,15 +49,22 @@ export function useGameLoop({
                 !deadPlayersRef.current.has(p.id)
             );
 
-        // Move each eligible player based on their individual speed
+        // Move each eligible player based on their individual move interval (tick-based)
         playersToMove.forEach((player) => {
-          const lastMove = playerLastMoveTime.current.get(player.id) || timestamp;
-          const timeSinceLastMove = timestamp - lastMove;
-          const playerSpeed = player.speed || 150;
-
-          if (timeSinceLastMove >= playerSpeed) {
+          // Initialize tick counter if needed
+          if (player.ticksSinceLastMove === undefined) {
+            player.ticksSinceLastMove = 0;
+          }
+          
+          // Increment tick counter
+          player.ticksSinceLastMove++;
+          
+          // Check if it's time to move this player
+          const moveInterval = player.moveInterval || 9; // Default to easy mode
+          
+          if (player.ticksSinceLastMove >= moveInterval) {
             move(player);
-            playerLastMoveTime.current.set(player.id, timestamp);
+            player.ticksSinceLastMove = 0;
           }
         });
 

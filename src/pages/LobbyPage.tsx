@@ -1,7 +1,7 @@
 import {useState, useEffect, useRef} from "react";
 import type {LobbyPlayer, Fruit, Player} from "../types.ts";
 import {useLocation, useNavigate, useParams} from "react-router-dom";
-import {useSocket} from '../utils/SocketContext';
+import {useSocket} from '../hooks/useSocket';
 
 const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 4;
@@ -27,6 +27,8 @@ function LobbyPage() {
     const [isGameStarting, setIsGameStarting] = useState(false);
 
     const location = useLocation();
+    const roomJoined = useRef(false);
+    const lastProcessedState = useRef(null);
     const {socket} = useSocket();
 
     // Ref to keep track of players array
@@ -41,7 +43,20 @@ function LobbyPage() {
             currentPlayerId?: string
         } | null;
 
+        console.log('LobbyPage useEffect triggered with lobbyData:', lobbyData);
+
+        // Skip if we've already processed this exact state object
+        if (lobbyData && lastProcessedState.current === lobbyData) {
+            console.log('Skipping duplicate processing of same location state');
+            return;
+        }
+
         if (lobbyData) {
+            // Mark this state as processed
+            lastProcessedState.current = lobbyData;
+            // Reset room joined flag when returning from game
+            roomJoined.current = false;
+            
             // Returning from game
             if (lobbyData.players?.length) {
                 setPlayers(lobbyData.players);
@@ -65,9 +80,11 @@ function LobbyPage() {
             }
 
             // Re-join the room on the server
-            if (socket && lobbyData.roomCode && lobbyData.currentPlayerId) {
+            if (socket && lobbyData.roomCode && lobbyData.currentPlayerId && !roomJoined.current) {
                 const currentPlayer = lobbyData.players?.find(p => p.id === lobbyData.currentPlayerId);
                 if (currentPlayer) {
+                    console.log('Emitting room:join for player:', currentPlayer.name);
+                    roomJoined.current = true;
                     socket.emit("room:join", {
                         roomCode: lobbyData.roomCode,
                         player: currentPlayer,

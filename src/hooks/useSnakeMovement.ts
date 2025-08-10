@@ -122,10 +122,10 @@ export function useSnakeMovement(
                     const previousFruitValue = Math.floor((player.score - eatenFruit.points) / SPEED_CONFIG.FRUITS_PER_SPEED_INCREASE);
 
                     if (totalFruitValue > previousFruitValue) {
-                        // Increase speed (decrease the speed value)
-                        player.speed = Math.max(
-                            SPEED_CONFIG.MINIMUM_SPEED,
-                            player.speed - SPEED_CONFIG.SPEED_INCREASE_AMOUNT
+                        // Increase speed (decrease the move interval)
+                        player.moveInterval = Math.max(
+                            SPEED_CONFIG.MINIMUM_MOVE_INTERVAL,
+                            player.moveInterval - SPEED_CONFIG.INTERVAL_DECREASE_AMOUNT
                         );
                     }
                 }

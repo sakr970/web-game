@@ -21,8 +21,7 @@ export function useFruitSpawner(
           // Server will handle it
           if (!isMultiplayer) {
             setFruits((prev) => prev.filter((f) => f.id !== fruit.id));
-            // Spawn replacement fruit
-            setTimeout(() => spawnFruit(), 500);
+            // Note: Fruit replacement is handled by the main fruit spawning effect
           }
           return fruit;
         }
