@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { Server } from "socket.io";
 import dotenv from "dotenv";
 import { matchRoutes } from "react-router-dom";
+import { dir } from "node:console";
 
 // Load environment variables
 dotenv.config({ path: "../.env" });
@@ -434,25 +435,68 @@ class GameRoom {
   respawnPlayer(player) {
     player.score = Math.max(0, player.score - 5);
 
-    // Find random empty cell
-    const emptyCells = this.getEmptyCells();
-    if (emptyCells.length === 0) {
-      this.killPlayer(player);
-      return;
-    }
-
-    const cell = emptyCells[Math.floor(Math.random() * emptyCells.length)];
-
-    // Reset snake
-    player.position = { x: cell.x, y: cell.y };
-    player.direction = "right"; // Default direction
-    player.nextDirection = "right"; // Buffer for next move
-    player.snakeBody = [
-      { x: cell.x, y: cell.y },
-      { x: cell.x - 1, y: cell.y },
-      { x: cell.x - 2, y: cell.y },
+    const edges = [
+      {
+        name: "top",
+        x: Math.floor(Math.random() * this.gridWidth),
+        y: 0,
+        direction: "down",
+      },
+      {
+        name: "bottom",
+        x: Math.floor(Math.random() * this.gridWidth),
+        y: this.gridHeight - 1,
+        direction: "up",
+      },
+      {
+        name: "left",
+        x: 0,
+        y: Math.floor(Math.random() * this.gridHeight),
+        direction: "right",
+      },
+      {
+        name: "right",
+        x: this.gridWidth - 1,
+        y: Math.floor(Math.random() * this.gridHeight),
+        direction: "left",
+      },
     ];
 
+    // Find empty cells
+    let edgeOptions = edges.filter((edge) => {
+      const occupied =
+        this.obstacles.some((obs) => obs.x === edge.x && obs.y === edge.y) ||
+        Array.from(this.players.values()).some(
+          (p) =>
+            p.isAlive &&
+            p.snakeBody.some((seg) => seg.x === edge.x && seg.y === edge.y)
+        );
+      return !occupied;
+    });
+
+    let spawn;
+    if (edgeOptions.length > 0) {
+      spawn = edgeOptions[Math.floor(Math.random() * edgeOptions.length)];
+    } else {
+      const emptyCells = this.getEmptyCells();
+      if (emptyCells.length === 0) {
+        this.killPlayer(player);
+        return;
+      }
+      const cell = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+      let direction;
+      if (cell.y === 0) direction = "down";
+      else if (cell.y === this.gridHeight - 1) direction = "up";
+      else if (cell.x === 0) direction = "right";
+      else if (cell.x === this.gridWidth - 1) direction = "left";
+      spawn = { x: cell.x, y: cell.y, direction };
+    }
+
+    // Reset snake
+    player.position = { x: spawn.x, y: spawn.y };
+    player.direction = spawn.direction; // Default direction
+    player.nextDirection = spawn.direction; // Buffer for next move
+    player.snakeBody = [{ x: spawn.x, y: spawn.y }];
     player.length = Math.max(3, player.length - 3); // Reduce length on respawn
     player.speed = this.initialSpeed; // Reset speed
     player.isAlive = true;
@@ -461,7 +505,7 @@ class GameRoom {
     io.to(this.roomCode).emit("player:respawned", {
       playerId: player.id,
       position: player.position,
-      snakeBody: player.snakeBody,
+      direction: player.direction,
       length: player.length,
       speed: player.speed,
     });
