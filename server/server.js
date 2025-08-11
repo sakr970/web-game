@@ -2,8 +2,6 @@ import express from "express";
 import { createServer } from "node:http";
 import { Server } from "socket.io";
 import dotenv from "dotenv";
-import { matchRoutes } from "react-router-dom";
-import { dir } from "node:console";
 
 // Load environment variables
 dotenv.config({ path: "../.env" });
