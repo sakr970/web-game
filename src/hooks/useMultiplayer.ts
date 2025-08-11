@@ -10,6 +10,7 @@ interface UseMultiplayerProps {
   onFruitEaten: (data: FruitEatenData) => void;
   onPlayerDied: (data: PlayerDiedData) => void;
   onGameEnded?: (data: GameEndedData) => void;
+  onPlayerRespawned?: (data: PlayerRespawnedData) => void;
 }
 
 interface GameStateUpdate {
@@ -43,6 +44,13 @@ interface GameEndedData {
   finalPlayers?: Player[];
 }
 
+interface PlayerRespawnedData {
+  playerId: string;
+  position: { x: number; y: number };
+  score: number;
+  length: number;
+}
+
 interface InputData {
   direction: "up" | "down" | "left" | "right";
   timestamp: number;
@@ -50,14 +58,15 @@ interface InputData {
 }
 
 export function useMultiplayer({
-                                 roomCode,
-                                 currentPlayerId,
-                                 onGameStateUpdate,
-                                 onFruitSpawned,
-                                 onFruitEaten,
-                                 onPlayerDied,
-                                 onGameEnded,
-                               }: UseMultiplayerProps) {
+  roomCode,
+  currentPlayerId,
+  onGameStateUpdate,
+  onFruitSpawned,
+  onFruitEaten,
+  onPlayerDied,
+  onGameEnded,
+  onPlayerRespawned,
+}: UseMultiplayerProps) {
   const { socket } = useSocket();
   const inputSequence = useRef(0);
   const lastProcessedSequence = useRef(0);
@@ -70,88 +79,96 @@ export function useMultiplayer({
 
   // Send input to server
   const sendInput = useCallback(
-      (direction: "up" | "down" | "left" | "right") => {
-        if (!socket || !roomCode || !currentPlayerId) return;
+    (direction: "up" | "down" | "left" | "right") => {
+      if (!socket || !roomCode || !currentPlayerId) return;
 
-        const input: InputData = {
-          direction,
-          timestamp: Date.now(),
-          sequence: ++inputSequence.current,
-        };
+      const input: InputData = {
+        direction,
+        timestamp: Date.now(),
+        sequence: ++inputSequence.current,
+      };
 
-        // Store input in history for reconciliation
-        inputHistory.current.push(input);
+      // Store input in history for reconciliation
+      inputHistory.current.push(input);
 
-        // Keep only last 100 inputs (cleanup old ones)
-        if (inputHistory.current.length > 100) {
-          inputHistory.current = inputHistory.current.slice(-100);
-        }
+      // Keep only last 100 inputs (cleanup old ones)
+      if (inputHistory.current.length > 100) {
+        inputHistory.current = inputHistory.current.slice(-100);
+      }
 
-        // Send input to server
-        socket.emit("player:input", {
-          roomCode,
-          playerId: currentPlayerId,
-          input,
-        });
+      // Send input to server
+      socket.emit("player:input", {
+        roomCode,
+        playerId: currentPlayerId,
+        input,
+      });
 
-        return input;
-      },
-      [socket, roomCode, currentPlayerId]
+      return input;
+    },
+    [socket, roomCode, currentPlayerId]
   );
 
   // Handle server game state updates
   const handleGameState = useCallback(
-      (state: GameStateUpdate) => {
-        // Find current player in server state
-        const currentPlayerState = state.players.find(
-            p => p.id === currentPlayerId
-        );
+    (state: GameStateUpdate) => {
+      // Find current player in server state
+      const currentPlayerState = state.players.find(
+        (p) => p.id === currentPlayerId
+      );
 
-        if (currentPlayerState) {
-          serverState.current = currentPlayerState;
+      if (currentPlayerState) {
+        serverState.current = currentPlayerState;
 
-          // Reconciliation: Check if server state matches our prediction
-          if (currentPlayerState.inputSequence !== undefined) {
-            lastProcessedSequence.current = currentPlayerState.inputSequence;
+        // Reconciliation: Check if server state matches our prediction
+        if (currentPlayerState.inputSequence !== undefined) {
+          lastProcessedSequence.current = currentPlayerState.inputSequence;
 
-            // Remove processed inputs from history
-            inputHistory.current = inputHistory.current.filter(
-                input => input.sequence > currentPlayerState.inputSequence!
-            );
-          }
+          // Remove processed inputs from history
+          inputHistory.current = inputHistory.current.filter(
+            (input) => input.sequence > currentPlayerState.inputSequence!
+          );
         }
+      }
 
-        // Update game state with server authoritative data
-        onGameStateUpdate(state);
-      },
-      [currentPlayerId, onGameStateUpdate]
+      // Update game state with server authoritative data
+      onGameStateUpdate(state);
+    },
+    [currentPlayerId, onGameStateUpdate]
   );
 
   // Client-side prediction
   const predictMovement = useCallback(
-      (player: Player, direction: string): Player => {
-        // Create predicted state
-        const predicted = { ...player };
-        const head = { ...player.snakeBody[0] };
+    (player: Player, direction: string): Player => {
+      // Create predicted state
+      const predicted = { ...player };
+      const head = { ...player.snakeBody[0] };
 
-        switch (direction) {
-          case 'up': head.y--; break;
-          case 'down': head.y++; break;
-          case 'left': head.x--; break;
-          case 'right': head.x++; break;
-        }
+      switch (direction) {
+        case "up":
+          head.y--;
+          break;
+        case "down":
+          head.y++;
+          break;
+        case "left":
+          head.x--;
+          break;
+        case "right":
+          head.x++;
+          break;
+      }
 
-        // Simple boundary check (server will validate properly)
-        if (head.x >= 0 && head.x < 50 && head.y >= 0 && head.y < 30) {
-          predicted.snakeBody = [head, ...player.snakeBody.slice(0, -1)];
-          predicted.position = head;
-          predicted.direction = direction as "up" | "down" | "left" | "right";
-        }
+      // Simple boundary check (server will validate properly)
+      if (head.x >= 0 && head.x < 50 && head.y >= 0 && head.y < 30) {
+        predicted.snakeBody = [head, ...player.snakeBody.slice(0, -1)];
+        predicted.position = head;
+        predicted.direction = direction as "up" | "down" | "left" | "right";
+      }
 
-        predictedState.current = predicted;
-        return predicted;
-      },
-      []
+      predictedState.current = predicted;
+      return predicted;
+    },
+    []
   );
 
   // Reconciliation: Apply unprocessed inputs to server state
@@ -201,6 +218,12 @@ export function useMultiplayer({
       }
     };
 
+    const handlePlayerRespawned = (data: PlayerRespawnedData) => {
+      if (onPlayerRespawned) {
+        onPlayerRespawned(data);
+      }
+    };
+
     // Register event listeners
     socket.on("connect", handleConnect);
     socket.on("disconnect", handleDisconnect);
@@ -209,6 +232,7 @@ export function useMultiplayer({
     socket.on("fruit:eaten", handleFruitEaten);
     socket.on("player:died", handlePlayerDied);
     socket.on("game:ended", handleGameEnded);
+    socket.on("player:respawned", handlePlayerRespawned);
 
     // Cleanup
     return () => {
@@ -219,6 +243,7 @@ export function useMultiplayer({
       socket.off("fruit:eaten", handleFruitEaten);
       socket.off("player:died", handlePlayerDied);
       socket.off("game:ended", handleGameEnded);
+      socket.off("player:respawned", handlePlayerRespawned);
     };
   }, [
     socket,
@@ -227,6 +252,7 @@ export function useMultiplayer({
     onFruitEaten,
     onPlayerDied,
     onGameEnded,
+    onPlayerRespawned,
   ]);
 
   return {

@@ -1,10 +1,11 @@
 import express from "express";
-import {createServer} from "node:http";
-import {Server} from "socket.io";
+import { createServer } from "node:http";
+import { Server } from "socket.io";
 import dotenv from "dotenv";
+import { matchRoutes } from "react-router-dom";
 
 // Load environment variables
-dotenv.config({path: "../.env"});
+dotenv.config({ path: "../.env" });
 
 // Constants
 const PORT = process.env.BACKEND_PORT || 5000;
@@ -18,15 +19,15 @@ const server = createServer(app);
 
 // Configure Socket.io with CORS and optimized settings
 const io = new Server(server, {
-    cors: {
-        origin: ["http://localhost:3000", "http://127.0.0.1:3000"],
-        methods: ["GET", "POST"],
-        credentials: true,
-    },
-    // Optimize for low latency
-    pingTimeout: 60000,
-    pingInterval: 25000,
-    transports: ['websocket'], // Force WebSocket for lowest latency
+  cors: {
+    origin: ["http://localhost:3000", "http://127.0.0.1:3000"],
+    methods: ["GET", "POST"],
+    credentials: true,
+  },
+  // Optimize for low latency
+  pingTimeout: 60000,
+  pingInterval: 25000,
+  transports: ["websocket"], // Force WebSocket for lowest latency
 });
 
 // Middleware
@@ -37,468 +38,631 @@ app.use(express.json());
 // =============================================
 
 class GameRoom {
-    constructor(roomCode, gameMode) {
-        this.roomCode = roomCode;
-        this.gameMode = gameMode;
-        this.players = new Map();
-        this.fruits = [];
-        this.gridWidth = 50;
-        this.gridHeight = 30;
-        this.maxFruits = gameMode === "hard" ? 12 : 8;
-        this.minFruits = gameMode === "hard" ? 6 : 4;
-        this.gameLoopInterval = null;
-        this.stateSequence = 0;
-        this.lastTickTime = Date.now();
-        this.inputBuffer = new Map(); // playerId -> array of inputs
-        this.isRunning = false;
+  constructor(roomCode, gameMode) {
+    this.roomCode = roomCode;
+    this.gameMode = gameMode;
+    this.players = new Map();
+    this.fruits = [];
+    this.obstacles = [];
+    this.gridWidth = 50;
+    this.gridHeight = 30;
+    this.maxFruits = gameMode === "hard" ? 12 : 8;
+    this.minFruits = gameMode === "hard" ? 6 : 4;
+    this.gameLoopInterval = null;
+    this.stateSequence = 0;
+    this.lastTickTime = Date.now();
+    this.inputBuffer = new Map(); // playerId -> array of inputs
+    this.isRunning = false;
 
-        // Speed configuration - now in ticks instead of milliseconds
-        this.initialMoveInterval = gameMode === "hard" ? 6 : 9; // ticks between moves
-        this.minMoveInterval = 5; // fastest speed (5 ticks = 83.3ms)
-        this.intervalDecreasePerScore = 1; // decrease interval every 5 points
+    // Speed configuration - now in ticks instead of milliseconds
+    this.initialMoveInterval = gameMode === "hard" ? 6 : 9; // ticks between moves
+    this.minMoveInterval = 5; // fastest speed (5 ticks = 83.3ms)
+    this.intervalDecreasePerScore = 1; // decrease interval every 5 points
+  }
+
+  addPlayer(socketId, playerData) {
+    const startPositions = [
+      { x: 8, y: 8, direction: "right" },
+      { x: 40, y: 8, direction: "left" },
+      { x: 8, y: 22, direction: "right" },
+      { x: 40, y: 22, direction: "left" },
+    ];
+
+    const colors = ["#4CAF50", "#2196F3", "#FF9800", "#E91E63"];
+    const index = this.players.size;
+    const startPos = startPositions[index % startPositions.length];
+
+    const player = {
+      id: playerData.id,
+      socketId: socketId,
+      name: playerData.name,
+      isHost: playerData.isHost || false,
+      position: { x: startPos.x, y: startPos.y },
+      direction: startPos.direction,
+      nextDirection: startPos.direction, // Buffer for next move
+      snakeBody: [
+        { x: startPos.x, y: startPos.y },
+        {
+          x: startPos.x - (startPos.direction === "right" ? 1 : -1),
+          y: startPos.y,
+        },
+        {
+          x: startPos.x - (startPos.direction === "right" ? 2 : -2),
+          y: startPos.y,
+        },
+      ],
+      length: 3,
+      score: 0,
+      moveInterval: this.initialMoveInterval,
+      ticksSinceLastMove: 0,
+      isAlive: true,
+      colorHead: colors[index % colors.length],
+      colorBody: colors[index % colors.length],
+      lastMoveTime: Date.now(),
+      inputSequence: 0,
+    };
+
+    this.players.set(playerData.id, player);
+    this.inputBuffer.set(playerData.id, []);
+    return player;
+  }
+
+  removePlayer(playerId) {
+    this.players.delete(playerId);
+    this.inputBuffer.delete(playerId);
+  }
+
+  start() {
+    if (this.isRunning) return;
+    if (this.gameMode === "hard") this.generateObstacles();
+    this.isRunning = true;
+
+    this.spawnInitialFruits();
+    this.lastTickTime = Date.now();
+    this.gameStartTime = Date.now();
+    this.gameLoopInterval = setInterval(() => this.gameTick(), TICK_INTERVAL);
+  }
+
+  stop() {
+    this.isRunning = false;
+    if (this.gameLoopInterval) {
+      clearInterval(this.gameLoopInterval);
+      this.gameLoopInterval = null;
+    }
+  }
+
+  gameTick() {
+    const currentTime = Date.now();
+
+    // Update game state
+    this.updateGameState();
+
+    // Check for game over
+    const alivePlayers = Array.from(this.players.values()).filter(
+      (p) => p.isAlive
+    );
+    if (alivePlayers.length <= 1) {
+      this.handleGameEnd(alivePlayers[0]);
     }
 
-    addPlayer(socketId, playerData) {
-        const startPositions = [
-            { x: 8, y: 8, direction: "right" },
-            { x: 40, y: 8, direction: "left" },
-            { x: 8, y: 22, direction: "right" },
-            { x: 40, y: 22, direction: "left" },
-        ];
+    // Broadcast state to all clients - FIX: Complete the method call
+    this.broadcastState();
 
-        const colors = ["#4CAF50", "#2196F3", "#FF9800", "#E91E63"];
-        const index = this.players.size;
-        const startPos = startPositions[index % startPositions.length];
+    this.lastTickTime = currentTime;
+  }
 
-        const player = {
-            id: playerData.id,
-            socketId: socketId,
-            name: playerData.name,
-            isHost: playerData.isHost || false,
-            position: { x: startPos.x, y: startPos.y },
-            direction: startPos.direction,
-            nextDirection: startPos.direction, // Buffer for next move
-            snakeBody: [
-                { x: startPos.x, y: startPos.y },
-                { x: startPos.x - (startPos.direction === "right" ? 1 : -1), y: startPos.y },
-                { x: startPos.x - (startPos.direction === "right" ? 2 : -2), y: startPos.y },
-            ],
-            length: 3,
-            score: 0,
-            moveInterval: this.initialMoveInterval,
-            ticksSinceLastMove: 0,
-            isAlive: true,
-            colorHead: colors[index % colors.length],
-            colorBody: colors[index % colors.length],
-            lastMoveTime: Date.now(),
-            inputSequence: 0,
-        };
+  processInputs() {
+    for (const [playerId, buffer] of this.inputBuffer.entries()) {
+      const player = this.players.get(playerId);
+      if (!player || !player.isAlive || buffer.length === 0) continue;
 
-        this.players.set(playerData.id, player);
-        this.inputBuffer.set(playerData.id, []);
-        return player;
+      // Process the most recent input
+      const latestInput = buffer[buffer.length - 1];
+
+      // Validate direction change (can't go opposite direction)
+      const opposites = {
+        up: "down",
+        down: "up",
+        left: "right",
+        right: "left",
+      };
+
+      if (latestInput.direction !== opposites[player.direction]) {
+        player.nextDirection = latestInput.direction;
+        player.inputSequence = latestInput.sequence;
+      }
+
+      // Clear the buffer
+      buffer.length = 0;
     }
+  }
 
-    removePlayer(playerId) {
-        this.players.delete(playerId);
-        this.inputBuffer.delete(playerId);
+  applyInput(player, input) {
+    // Validate input (can't go opposite direction)
+    const opposites = {
+      up: "down",
+      down: "up",
+      left: "right",
+      right: "left",
+    };
+
+    if (opposites[input.direction] !== player.direction) {
+      player.nextDirection = input.direction;
+      player.inputSequence = input.sequence;
     }
+  }
 
-    start() {
-        if (this.isRunning) return;
+  updateGameState() {
+    for (const player of this.players.values()) {
+      if (!player.isAlive) continue;
 
-        this.isRunning = true;
-        this.spawnInitialFruits();
-        this.lastTickTime = Date.now();
-        this.gameLoopInterval = setInterval(() => this.gameTick(), TICK_INTERVAL);
-    }
+      // Increment tick counter for this player
+      player.ticksSinceLastMove++;
 
-    stop() {
-        this.isRunning = false;
-        if (this.gameLoopInterval) {
-            clearInterval(this.gameLoopInterval);
-            this.gameLoopInterval = null;
-        }
-    }
+      // Check if it's time to move this player (based on ticks)
+      if (player.ticksSinceLastMove < player.moveInterval) continue;
 
-    gameTick() {
-        const currentTime = Date.now();
+      // Reset tick counter
+      player.ticksSinceLastMove = 0;
 
-        // Update game state
-        this.updateGameState();
-
-        // Check for game over
-        const alivePlayers = Array.from(this.players.values()).filter(p => p.isAlive);
-        if (alivePlayers.length <= 1) {
-            this.handleGameEnd(alivePlayers[0]);
-        }
-
-        // Broadcast state to all clients - FIX: Complete the method call
-        this.broadcastState();
-
-        this.lastTickTime = currentTime;
-    }
-
-    processInputs() {
-        for (const [playerId, buffer] of this.inputBuffer.entries()) {
-            const player = this.players.get(playerId);
-            if (!player || !player.isAlive || buffer.length === 0) continue;
-
-            // Process the most recent input
-            const latestInput = buffer[buffer.length - 1];
-
-            // Validate direction change (can't go opposite direction)
-            const opposites = {
-                'up': 'down',
-                'down': 'up',
-                'left': 'right',
-                'right': 'left'
-            };
-
-            if (latestInput.direction !== opposites[player.direction]) {
-                player.nextDirection = latestInput.direction;
-                player.inputSequence = latestInput.sequence;
-            }
-
-            // Clear the buffer
-            buffer.length = 0;
-        }
-    }
-
-    applyInput(player, input) {
-        // Validate input (can't go opposite direction)
-        const opposites = {
-            'up': 'down',
-            'down': 'up',
-            'left': 'right',
-            'right': 'left'
-        };
-
-        if (opposites[input.direction] !== player.direction) {
-            player.nextDirection = input.direction;
-            player.inputSequence = input.sequence;
-        }
-    }
-
-    updateGameState() {
-        for (const player of this.players.values()) {
-            if (!player.isAlive) continue;
-
-            // Increment tick counter for this player
-            player.ticksSinceLastMove++;
-            
-            // Check if it's time to move this player (based on ticks)
-            if (player.ticksSinceLastMove < player.moveInterval) continue;
-            
-            // Reset tick counter
-            player.ticksSinceLastMove = 0;
-
-            // Apply the next direction
-            if (player.nextDirection) {
-                player.direction = player.nextDirection;
-            }
-
-            // Calculate new head position
-            const head = { ...player.snakeBody[0] };
-            switch (player.direction) {
-                case 'up': head.y--; break;
-                case 'down': head.y++; break;
-                case 'left': head.x--; break;
-                case 'right': head.x++; break;
-            }
-
-            // Check boundaries
-            if (head.x < 0 || head.x >= this.gridWidth ||
-                head.y < 0 || head.y >= this.gridHeight) {
-                this.killPlayer(player);
-                continue;
-            }
-
-            // Check self collision
-            const selfCollision = player.snakeBody.some(segment =>
-                segment.x === head.x && segment.y === head.y
-            );
-            if (selfCollision) {
-                this.killPlayer(player);
-                continue;
-            }
-
-            // Check collision with other players
-            for (const otherPlayer of this.players.values()) {
-                if (otherPlayer.id === player.id || !otherPlayer.isAlive) continue;
-
-                const collision = otherPlayer.snakeBody.some(segment =>
-                    segment.x === head.x && segment.y === head.y
-                );
-                if (collision) {
-                    this.killPlayer(player);
-                }
-            }
-
-            // Move is valid - update position
-            player.position = head;
-            player.snakeBody.unshift(head);
-
-            // Check fruit collision
-            let ateFood = false;
-            for (let i = 0; i < this.fruits.length; i++) {
-                const fruit = this.fruits[i];
-                if (fruit.position.x === head.x && fruit.position.y === head.y) {
-                    // Eat fruit
-                    player.score += fruit.points;
-                    player.length++;
-                    // Decrease move interval (increase speed) every 5 points
-                    const intervalDecrease = Math.floor(player.score / 5) * this.intervalDecreasePerScore;
-                    player.moveInterval = Math.max(
-                        this.minMoveInterval,
-                        this.initialMoveInterval - intervalDecrease
-                    );
-
-                    // Remove fruit
-                    this.fruits.splice(i, 1);
-
-                    // Emit fruit eaten event
-                    io.to(this.roomCode).emit('fruit:eaten', {
-                        fruitId: fruit.id,
-                        playerId: player.id,
-                        points: fruit.points,
-                        newScore: player.score
-                    });
-
-                    ateFood = true;
-                    break;
-                }
-            }
-
-            // Remove tail if didn't eat food
-            if (!ateFood && player.snakeBody.length > player.length) {
-                player.snakeBody.pop();
-            }
-
-            // Update last move time
-            // Keep lastMoveTime for compatibility, but it's no longer used for timing
-        }
-
-        // Spawn new fruits if needed
-        if (this.fruits.length < this.minFruits) {
-            this.spawnFruit();
-        }
-    }
-
-    movePlayer(player) {
-        // Update direction from buffer
+      // Apply the next direction
+      if (player.nextDirection) {
         player.direction = player.nextDirection;
+      }
 
-        // Calculate new head position
-        const head = { ...player.snakeBody[0] };
-        switch (player.direction) {
-            case 'up': head.y--; break;
-            case 'down': head.y++; break;
-            case 'left': head.x--; break;
-            case 'right': head.x++; break;
-        }
+      // Calculate new head position
+      const head = { ...player.snakeBody[0] };
+      switch (player.direction) {
+        case "up":
+          head.y--;
+          break;
+        case "down":
+          head.y++;
+          break;
+        case "left":
+          head.x--;
+          break;
+        case "right":
+          head.x++;
+          break;
+      }
 
-        // Check collisions
-        if (this.checkCollision(player, head)) {
-            player.isAlive = false;
-            io.to(this.roomCode).emit('player:died', {
-                playerId: player.id,
-                finalScore: player.score
-            });
-            return;
-        }
+      // Check boundaries
+      if (
+        head.x < 0 ||
+        head.x >= this.gridWidth ||
+        head.y < 0 ||
+        head.y >= this.gridHeight ||
+        this.obstacles.some((obs) => obs.x === head.x && obs.y === head.y)
+      ) {
+        //this.killPlayer(player);
+        this.respawnPlayer(player);
+        continue;
+      }
 
-        // Check fruit collision
-        const eatenFruit = this.checkFruitCollision(head);
+      // Check self collision
+      const selfCollision = player.snakeBody.some(
+        (segment) => segment.x === head.x && segment.y === head.y
+      );
+      if (selfCollision) {
+        this.killPlayer(player);
+        continue;
+      }
 
-        // Update snake body
-        player.snakeBody.unshift(head);
-        player.position = head;
+      // Check collision with other players
+      for (const otherPlayer of this.players.values()) {
+        if (otherPlayer.id === player.id || !otherPlayer.isAlive) continue;
 
-        if (eatenFruit) {
-            // Grow snake
-            player.score += eatenFruit.points;
-            player.length++;
-
-            // Update move interval (decrease interval = increase speed)
-            const intervalDecrease = Math.floor(player.score / 5) * this.intervalDecreasePerScore;
-            player.moveInterval = Math.max(this.minMoveInterval, this.initialMoveInterval - intervalDecrease);
-
-            // Remove fruit and spawn new one
-            this.fruits = this.fruits.filter(f => f.id !== eatenFruit.id);
-            io.to(this.roomCode).emit('fruit:eaten', {
-                fruitId: eatenFruit.id,
-                playerId: player.id,
-                points: eatenFruit.points,
-                newScore: player.score
-            });
-
-            this.spawnFruit();
-        } else {
-            // Remove tail if not growing
-            while (player.snakeBody.length > player.length) {
-                player.snakeBody.pop();
-            }
-        }
-    }
-
-    checkCollision(player, head) {
-        // Wall collision
-        if (head.x < 0 || head.x >= this.gridWidth ||
-            head.y < 0 || head.y >= this.gridHeight) {
-            return true;
-        }
-
-        // Self collision (skip head)
-        for (let i = 1; i < player.snakeBody.length; i++) {
-            if (player.snakeBody[i].x === head.x &&
-                player.snakeBody[i].y === head.y) {
-                return true;
-            }
-        }
-
-        // Collision with other players
-        for (const otherPlayer of this.players.values()) {
-            if (otherPlayer.id === player.id || !otherPlayer.isAlive) continue;
-
-            for (const segment of otherPlayer.snakeBody) {
-                if (segment.x === head.x && segment.y === head.y) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    checkFruitCollision(position) {
-        return this.fruits.find(f =>
-            f.position.x === position.x && f.position.y === position.y
+        const collision = otherPlayer.snakeBody.some(
+          (segment) => segment.x === head.x && segment.y === head.y
         );
-    }
+        if (collision) {
+          this.killPlayer(player);
+        }
+      }
 
-    killPlayer(player) {
-        player.isAlive = false;
+      // Move is valid - update position
+      player.position = head;
+      player.snakeBody.unshift(head);
 
-        io.to(this.roomCode).emit('player:died', {
+      // Check fruit collision
+      let ateFood = false;
+      for (let i = 0; i < this.fruits.length; i++) {
+        const fruit = this.fruits[i];
+        if (fruit.position.x === head.x && fruit.position.y === head.y) {
+          // Eat fruit
+          player.score += fruit.points;
+          player.length++;
+          // Decrease move interval (increase speed) every 5 points
+          const intervalDecrease =
+            Math.floor(player.score / 5) * this.intervalDecreasePerScore;
+          player.moveInterval = Math.max(
+            this.minMoveInterval,
+            this.initialMoveInterval - intervalDecrease
+          );
+
+          // Remove fruit
+          this.fruits.splice(i, 1);
+
+          // Emit fruit eaten event
+          io.to(this.roomCode).emit("fruit:eaten", {
+            fruitId: fruit.id,
             playerId: player.id,
-            finalScore: player.score
-        });
-    }
+            points: fruit.points,
+            newScore: player.score,
+          });
 
-    spawnInitialFruits() {
-        const fruitCount = Math.floor((this.minFruits + this.maxFruits) / 2);
-        for (let i = 0; i < fruitCount; i++) {
-            this.spawnFruit();
+          ateFood = true;
+          break;
         }
+      }
+
+      // Remove tail if didn't eat food
+      if (!ateFood && player.snakeBody.length > player.length) {
+        player.snakeBody.pop();
+      }
+
+      // Update last move time
+      // Keep lastMoveTime for compatibility, but it's no longer used for timing
     }
 
-    spawnFruit() {
-        if (this.fruits.length >= this.maxFruits) return;
+    // Spawn new fruits if needed
+    if (this.fruits.length < this.minFruits) {
+      this.spawnFruit();
+    }
+  }
 
-        const emptyCells = this.getEmptyCells();
-        if (emptyCells.length === 0) return;
+  movePlayer(player) {
+    // Update direction from buffer
+    player.direction = player.nextDirection;
 
-        const cell = emptyCells[Math.floor(Math.random() * emptyCells.length)];
-        const type = Math.random() < 0.1 ? "bonus" : "normal";
-
-        const fruit = {
-            id: `fruit_${Date.now()}_${Math.random().toString(36).slice(2)}`,
-            position: { x: cell.x, y: cell.y },
-            type: type,
-            points: type === "bonus" ? 3 : 1,
-            spawnTime: Date.now()
-        };
-
-        this.fruits.push(fruit);
-
-        io.to(this.roomCode).emit('fruit:spawned', fruit);
+    // Calculate new head position
+    const head = { ...player.snakeBody[0] };
+    switch (player.direction) {
+      case "up":
+        head.y--;
+        break;
+      case "down":
+        head.y++;
+        break;
+      case "left":
+        head.x--;
+        break;
+      case "right":
+        head.x++;
+        break;
     }
 
-    getEmptyCells() {
-        const occupied = new Set();
+    // Check collisions
+    if (this.checkCollision(player, head)) {
+      player.isAlive = false;
+      io.to(this.roomCode).emit("player:died", {
+        playerId: player.id,
+        finalScore: player.score,
+      });
+      return;
+    }
 
-        // Mark player positions
-        for (const player of this.players.values()) {
-            if (!player.isAlive) continue;
-            for (const segment of player.snakeBody) {
-                occupied.add(`${segment.x},${segment.y}`);
-            }
+    // Check fruit collision
+    const eatenFruit = this.checkFruitCollision(head);
+
+    // Update snake body
+    player.snakeBody.unshift(head);
+    player.position = head;
+
+    if (eatenFruit) {
+      // Grow snake
+      player.score += eatenFruit.points;
+      player.length++;
+
+      // Update move interval (decrease interval = increase speed)
+      const intervalDecrease =
+        Math.floor(player.score / 5) * this.intervalDecreasePerScore;
+      player.moveInterval = Math.max(
+        this.minMoveInterval,
+        this.initialMoveInterval - intervalDecrease
+      );
+
+      // Remove fruit and spawn new one
+      this.fruits = this.fruits.filter((f) => f.id !== eatenFruit.id);
+      io.to(this.roomCode).emit("fruit:eaten", {
+        fruitId: eatenFruit.id,
+        playerId: player.id,
+        points: eatenFruit.points,
+        newScore: player.score,
+      });
+
+      this.spawnFruit();
+    } else {
+      // Remove tail if not growing
+      while (player.snakeBody.length > player.length) {
+        player.snakeBody.pop();
+      }
+    }
+  }
+
+  checkCollision(player, head) {
+    // Wall collision
+    if (
+      head.x < 0 ||
+      head.x >= this.gridWidth ||
+      head.y < 0 ||
+      head.y >= this.gridHeight
+    ) {
+      return true;
+    }
+
+    // Self collision (skip head)
+    for (let i = 1; i < player.snakeBody.length; i++) {
+      if (
+        player.snakeBody[i].x === head.x &&
+        player.snakeBody[i].y === head.y
+      ) {
+        return true;
+      }
+    }
+
+    // Collision with other players
+    for (const otherPlayer of this.players.values()) {
+      if (otherPlayer.id === player.id || !otherPlayer.isAlive) continue;
+
+      for (const segment of otherPlayer.snakeBody) {
+        if (segment.x === head.x && segment.y === head.y) {
+          return true;
         }
+      }
+    }
 
-        // Mark fruit positions
-        for (const fruit of this.fruits) {
-            occupied.add(`${fruit.position.x},${fruit.position.y}`);
+    return false;
+  }
+
+  checkFruitCollision(position) {
+    return this.fruits.find(
+      (f) => f.position.x === position.x && f.position.y === position.y
+    );
+  }
+
+  killPlayer(player) {
+    player.isAlive = false;
+
+    io.to(this.roomCode).emit("player:died", {
+      playerId: player.id,
+      finalScore: player.score,
+    });
+  }
+
+  respawnPlayer(player) {
+    player.score = Math.max(0, player.score - 5);
+
+    // Find random empty cell
+    const emptyCells = this.getEmptyCells();
+    if (emptyCells.length === 0) {
+      this.killPlayer(player);
+      return;
+    }
+
+    const cell = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+
+    // Reset snake
+    player.position = { x: cell.x, y: cell.y };
+    player.direction = "right"; // Default direction
+    player.nextDirection = "right"; // Buffer for next move
+    player.snakeBody = [
+      { x: cell.x, y: cell.y },
+      { x: cell.x - 1, y: cell.y },
+      { x: cell.x - 2, y: cell.y },
+    ];
+
+    player.length = Math.max(3, player.length - 3); // Reduce length on respawn
+    player.speed = this.initialSpeed; // Reset speed
+    player.isAlive = true;
+    player.lastMoveTime = Date.now();
+
+    io.to(this.roomCode).emit("player:respawned", {
+      playerId: player.id,
+      position: player.position,
+      snakeBody: player.snakeBody,
+      length: player.length,
+      speed: player.speed,
+    });
+  }
+
+  generateObstacles() {
+    const maxObstacles = Math.floor(this.gridWidth * this.gridHeight * 0.1);
+    const occupied = new Set();
+
+    const startPos = [
+      { x: 8, y: 8 },
+      { x: 40, y: 8 },
+      { x: 8, y: 22 },
+      { x: 40, y: 22 },
+    ];
+
+    for (const pos of startPos) {
+      occupied.add(`${pos.x},${pos.y}`);
+      occupied.add(`${pos.x - 1},${pos.y}`);
+      occupied.add(`${pos.x - 2},${pos.y}`);
+    }
+
+    let placed = 0;
+    this.obstacles = [];
+    while (placed < maxObstacles) {
+      // Randomly choose block type 1x1, 1x2, 1x3, 2x1, 3x1
+      const blockTypes = [
+        [{ dx: 0, dy: 0 }], // 1x1
+        [
+          { dx: 0, dy: 0 },
+          { dx: 0, dy: 1 },
+        ], // 1x2
+        [
+          { dx: 0, dy: 0 },
+          { dx: 0, dy: 1 },
+          { dx: 0, dy: 2 },
+        ], // 1x3
+        [
+          { dx: 0, dy: 0 },
+          { dx: 1, dy: 0 },
+        ], // 2x1
+        [
+          { dx: 0, dy: 0 },
+          { dx: 1, dy: 0 },
+          { dx: 2, dy: 0 },
+        ], // 3x1
+      ];
+
+      const block = blockTypes[Math.floor(Math.random() * blockTypes.length)];
+
+      // Random position
+      const pos = {
+        x: Math.floor(Math.random() * this.gridWidth),
+        y: Math.floor(Math.random() * this.gridHeight),
+      };
+
+      // Check if block fits and is not occupied
+      let canplace = true;
+      for (const { dx, dy } of block) {
+        const key = `${pos.x + dx},${pos.y + dy}`;
+        if (
+          pos.x + dx < 0 ||
+          pos.x + dx >= this.gridWidth ||
+          pos.y + dy < 0 ||
+          pos.y + dy >= this.gridHeight ||
+          occupied.has(key)
+        ) {
+          canplace = false;
+          break;
         }
+      }
+      if (!canplace) continue;
 
-        // Find empty cells
-        const empty = [];
-        for (let x = 0; x < this.gridWidth; x++) {
-            for (let y = 0; y < this.gridHeight; y++) {
-                if (!occupied.has(`${x},${y}`)) {
-                    empty.push({ x, y });
-                }
-            }
+      for (const { dx, dy } of block) {
+        this.obstacles.push({ x: pos.x + dx, y: pos.y + dy });
+        occupied.add(`${pos.x + dx},${pos.y + dy}`);
+        placed++;
+        if (placed >= maxObstacles) break;
+      }
+    }
+  }
+
+  spawnInitialFruits() {
+    const fruitCount = Math.floor((this.minFruits + this.maxFruits) / 2);
+    for (let i = 0; i < fruitCount; i++) {
+      this.spawnFruit();
+    }
+  }
+
+  spawnFruit() {
+    if (this.fruits.length >= this.maxFruits) return;
+
+    const emptyCells = this.getEmptyCells();
+    if (emptyCells.length === 0) return;
+
+    const cell = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+    const type = Math.random() < 0.1 ? "bonus" : "normal";
+
+    const fruit = {
+      id: `fruit_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+      position: { x: cell.x, y: cell.y },
+      type: type,
+      points: type === "bonus" ? 3 : 1,
+      spawnTime: Date.now(),
+    };
+
+    this.fruits.push(fruit);
+
+    io.to(this.roomCode).emit("fruit:spawned", fruit);
+  }
+
+  getEmptyCells() {
+    const occupied = new Set();
+
+    // Mark player positions
+    for (const player of this.players.values()) {
+      if (!player.isAlive) continue;
+      for (const segment of player.snakeBody) {
+        occupied.add(`${segment.x},${segment.y}`);
+      }
+    }
+
+    // Mark obstacle positions
+    for (const obstacle of this.obstacles) {
+      occupied.add(`${obstacle.x},${obstacle.y}`);
+    }
+
+    // Mark fruit positions
+    for (const fruit of this.fruits) {
+      occupied.add(`${fruit.position.x},${fruit.position.y}`);
+    }
+
+    // Find empty cells
+    const empty = [];
+    for (let x = 0; x < this.gridWidth; x++) {
+      for (let y = 0; y < this.gridHeight; y++) {
+        if (!occupied.has(`${x},${y}`)) {
+          empty.push({ x, y });
         }
-
-        return empty;
+      }
     }
 
-    broadcastState() {
-        const gameState = {
-            players: Array.from(this.players.values()).map(p => ({
-                id: p.id,
-                name: p.name,
-                isHost: p.isHost,
-                position: p.position,
-                direction: p.direction,
-                snakeBody: p.snakeBody,
-                score: p.score,
-                length: p.length,
-                speed: p.speed,
-                isAlive: p.isAlive,
-                colorHead: p.colorHead,
-                colorBody: p.colorBody,
-                inputSequence: p.inputSequence
-            })),
-            fruits: this.fruits,
-            timestamp: Date.now(),
-            sequence: this.stateSequence++
-        };
+    return empty;
+  }
 
-        io.to(this.roomCode).emit('game:state', gameState);
-    }
+  broadcastState() {
+    const gameState = {
+      players: Array.from(this.players.values()).map((p) => ({
+        id: p.id,
+        name: p.name,
+        isHost: p.isHost,
+        position: p.position,
+        direction: p.direction,
+        snakeBody: p.snakeBody,
+        score: p.score,
+        length: p.length,
+        speed: p.speed,
+        isAlive: p.isAlive,
+        colorHead: p.colorHead,
+        colorBody: p.colorBody,
+        inputSequence: p.inputSequence,
+      })),
+      obstacles: this.obstacles,
+      fruits: this.fruits,
+      timestamp: Date.now(),
+      sequence: this.stateSequence++,
+    };
 
-    handleGameEnd(winner) {
-        // Broadcast final state before stopping
-        this.broadcastState();
-        
-        this.stop();
+    io.to(this.roomCode).emit("game:state", gameState);
+  }
 
-        const finalScores = Array.from(this.players.values())
-            .map(p => ({
-                id: p.id,
-                name: p.name,
-                score: p.score,
-                isAlive: p.isAlive,
-                isWinner: winner && p.id === winner.id
-            }))
-            .sort((a, b) => b.score - a.score);
+  handleGameEnd(winner) {
+    // Broadcast final state before stopping
+    this.broadcastState();
 
-        io.to(this.roomCode).emit('game:ended', {
-            winner: winner ? winner.name : null,
-            scores: finalScores,
-            finalPlayers: Array.from(this.players.values())
-        });
-    }
+    this.stop();
 
-    handlePlayerInput(playerId, input) {
-        const player = this.players.get(playerId);
-        if (!player || !player.isAlive) return;
+    const finalScores = Array.from(this.players.values())
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        score: p.score,
+        isAlive: p.isAlive,
+        isWinner: winner && p.id === winner.id,
+      }))
+      .sort((a, b) => b.score - a.score);
 
-        // Process input immediately instead of buffering
-        this.applyInput(player, input);
-    }
+    io.to(this.roomCode).emit("game:ended", {
+      winner: winner ? winner.name : null,
+      scores: finalScores,
+      finalPlayers: Array.from(this.players.values()),
+    });
+  }
+
+  handlePlayerInput(playerId, input) {
+    const player = this.players.get(playerId);
+    if (!player || !player.isAlive) return;
+
+    // Process input immediately instead of buffering
+    this.applyInput(player, input);
+  }
 }
 
 // =============================================
@@ -510,264 +674,268 @@ const gameRooms = new Map(); // roomCode -> GameRoom instance
 
 // Socket.io connection handler
 io.on("connection", (socket) => {
-    console.log("Client connected:", socket.id);
+  console.log("Client connected:", socket.id);
 
-    // Initialize user data for this socket
-    socket.userData = {};
+  // Initialize user data for this socket
+  socket.userData = {};
 
-    // Handle room creation
-    socket.on("room:create", (data) => {
-        const { roomCode, player } = data;
+  // Handle room creation
+  socket.on("room:create", (data) => {
+    const { roomCode, player } = data;
 
-        // Check if room already exists
-        if (rooms.has(roomCode)) {
-            socket.emit("error", "Room code already exists");
-            return;
-        }
+    // Check if room already exists
+    if (rooms.has(roomCode)) {
+      socket.emit("error", "Room code already exists");
+      return;
+    }
 
-        socket.userData = {
-            roomCode,
-            id: player.id,
-            name: player.name,
-            isHost: true
-        };
+    socket.userData = {
+      roomCode,
+      id: player.id,
+      name: player.name,
+      isHost: true,
+    };
 
-        // Create room
-        rooms.set(roomCode, socket.id);
-        socket.join(roomCode);
+    // Create room
+    rooms.set(roomCode, socket.id);
+    socket.join(roomCode);
 
-        const roomPlayers = getRoomUsersData(roomCode);
-        socket.emit("player:update", roomPlayers);
+    const roomPlayers = getRoomUsersData(roomCode);
+    socket.emit("player:update", roomPlayers);
 
-        console.log(`Room ${roomCode} created by ${player.name}`);
+    console.log(`Room ${roomCode} created by ${player.name}`);
+  });
+
+  // Handle room join
+  socket.on("room:join", (data) => {
+    const { roomCode, player } = data;
+
+    if (!rooms.has(roomCode)) {
+      socket.emit("error", "Room not found");
+      return;
+    }
+
+    const room = io.sockets.adapter.rooms.get(roomCode);
+    if (room && room.size >= MAX_ROOM_SIZE) {
+      socket.emit("error", "Room is full");
+      return;
+    }
+
+    // Check for unique player name in the room (but allow rejoining with same ID)
+    const roomPlayers = getRoomUsersData(roomCode);
+    const nameExists = roomPlayers.some(
+      (p) =>
+        p.name.toLowerCase() === player.name.toLowerCase() && p.id !== player.id
+    );
+    if (nameExists) {
+      socket.emit("error", "Player name already exists in this room");
+      return;
+    }
+
+    // Check if this player was already the host (for rejoin after game)
+    const wasHost = player.isHost || false;
+
+    socket.userData = {
+      roomCode,
+      id: player.id,
+      name: player.name,
+      isHost: wasHost,
+    };
+
+    socket.join(roomCode);
+
+    // Get updated room players list and broadcast
+    const updatedPlayers = getRoomUsersData(roomCode);
+    io.to(roomCode).emit("player:update", updatedPlayers);
+
+    console.log(`[${socket.id}] ${player.name} joined room ${roomCode}`);
+  });
+
+  // Handle game start
+  socket.on("game:start", (data) => {
+    const { roomCode, gameMode } = data;
+
+    if (!rooms.has(roomCode)) {
+      socket.emit("error", "Room not found");
+      return;
+    }
+
+    // Create new game room
+    const gameRoom = new GameRoom(roomCode, gameMode);
+    gameRooms.set(roomCode, gameRoom);
+
+    // Add all players to game
+    const roomPlayers = getRoomUsersData(roomCode);
+    for (const playerData of roomPlayers) {
+      gameRoom.addPlayer(
+        getSocketIdByPlayerId(roomCode, playerData.id),
+        playerData
+      );
+    }
+
+    // Start the game
+    gameRoom.start();
+
+    // Notify all clients
+    io.to(roomCode).emit("game:started", {
+      roomCode,
+      gameMode,
+      hostId: socket.userData.id,
+      gridWidth: gameRoom.gridWidth,
+      gridHeight: gameRoom.gridHeight,
+      initialState: {
+        players: Array.from(gameRoom.players.values()),
+        fruits: gameRoom.fruits,
+      },
     });
 
-// Handle room join
-    socket.on("room:join", (data) => {
-        const { roomCode, player } = data;
+    console.log(`Game started in room ${roomCode}`);
+  });
 
-        if (!rooms.has(roomCode)) {
-            socket.emit("error", "Room not found");
-            return;
-        }
+  socket.on("game:requestState", (data) => {
+    const { roomCode } = data;
+    const gameRoom = gameRooms.get(roomCode);
 
+    if (!gameRoom) {
+      socket.emit("error", "Game not found");
+      return;
+    }
+
+    // Get the host ID from the room
+    const hostPlayer = Array.from(gameRoom.players.values()).find(
+      (p) => p.isHost
+    );
+    const hostId = hostPlayer ? hostPlayer.id : null;
+
+    // Send the current game state to the requesting client
+    socket.emit("game:started", {
+      roomCode,
+      gameMode: gameRoom.gameMode,
+      hostId: hostId,
+      gridWidth: gameRoom.gridWidth,
+      gridHeight: gameRoom.gridHeight,
+      initialState: {
+        players: Array.from(gameRoom.players.values()),
+        fruits: gameRoom.fruits,
+      },
+    });
+
+    console.log(
+      `Sent game state to ${socket.userData.name} for room ${roomCode}`
+    );
+  });
+
+  // Handle player input (NEW)
+  socket.on("player:input", (data) => {
+    const { roomCode, playerId, input } = data;
+    const gameRoom = gameRooms.get(roomCode);
+
+    if (gameRoom && gameRoom.isRunning) {
+      gameRoom.handlePlayerInput(playerId, input);
+    }
+  });
+
+  // Handle return to lobby
+  socket.on("game:returnToLobby", (data) => {
+    const { roomCode } = data;
+    const gameRoom = gameRooms.get(roomCode);
+
+    if (gameRoom) {
+      gameRoom.stop();
+      gameRooms.delete(roomCode);
+    }
+
+    io.to(roomCode).emit("game:returnToLobby");
+    console.log(`Room ${roomCode} returned to lobby`);
+  });
+
+  // Handle disconnect
+  socket.on("disconnect", () => {
+    const roomCode = socket.userData?.roomCode;
+
+    if (roomCode) {
+      // Remove from game if in progress
+      const gameRoom = gameRooms.get(roomCode);
+      if (gameRoom) {
+        gameRoom.removePlayer(socket.userData.id);
+
+        // Check if room is empty
         const room = io.sockets.adapter.rooms.get(roomCode);
-        if (room && room.size >= MAX_ROOM_SIZE) {
-            socket.emit("error", "Room is full");
-            return;
+        if (!room || room.size === 0) {
+          gameRoom.stop();
+          gameRooms.delete(roomCode);
         }
+      }
 
-        // Check for unique player name in the room (but allow rejoining with same ID)
-        const roomPlayers = getRoomUsersData(roomCode);
-        const nameExists = roomPlayers.some(p => 
-            p.name.toLowerCase() === player.name.toLowerCase() && p.id !== player.id
-        );
-        if (nameExists) {
-            socket.emit("error", "Player name already exists in this room");
-            return;
-        }
+      // Update room players (lobby data only)
+      const roomPlayers = getRoomUsersData(roomCode);
 
-        // Check if this player was already the host (for rejoin after game)
-        const wasHost = player.isHost || false;
-        
-        socket.userData = {
-            roomCode,
-            id: player.id,
-            name: player.name,
-            isHost: wasHost
-        };
+      // Check if room is now empty and clean up
+      if (roomPlayers.length === 0) {
+        rooms.delete(roomCode);
+        console.log(`Room ${roomCode} deleted - no players remaining`);
+      } else {
+        io.to(roomCode).emit("player:update", roomPlayers);
 
-        socket.join(roomCode);
+        // Handle host reassignment if needed
+        if (socket.userData.isHost && roomPlayers.length > 0) {
+          const newHost = roomPlayers[0];
+          const newHostSocketId = getSocketIdByPlayerId(roomCode, newHost.id);
+          if (newHostSocketId) {
+            const newHostSocket = io.sockets.sockets.get(newHostSocketId);
+            if (newHostSocket) {
+              newHostSocket.userData.isHost = true;
+              io.to(roomCode).emit("room:host", newHost.id);
 
-        // Get updated room players list and broadcast
-        const updatedPlayers = getRoomUsersData(roomCode);
-        io.to(roomCode).emit("player:update", updatedPlayers);
-
-        console.log(`[${socket.id}] ${player.name} joined room ${roomCode}`);
-    });
-
-    // Handle game start
-    socket.on("game:start", (data) => {
-        const { roomCode, gameMode } = data;
-
-        if (!rooms.has(roomCode)) {
-            socket.emit("error", "Room not found");
-            return;
-        }
-
-        // Create new game room
-        const gameRoom = new GameRoom(roomCode, gameMode);
-        gameRooms.set(roomCode, gameRoom);
-
-        // Add all players to game
-        const roomPlayers = getRoomUsersData(roomCode);
-        for (const playerData of roomPlayers) {
-            gameRoom.addPlayer(
-                getSocketIdByPlayerId(roomCode, playerData.id),
-                playerData
-            );
-        }
-
-        // Start the game
-        gameRoom.start();
-
-        // Notify all clients
-        io.to(roomCode).emit("game:started", {
-            roomCode,
-            gameMode,
-            hostId: socket.userData.id,
-            gridWidth: gameRoom.gridWidth,
-            gridHeight: gameRoom.gridHeight,
-            initialState: {
-                players: Array.from(gameRoom.players.values()),
-                fruits: gameRoom.fruits
+              // Send updated players list with new host
+              const updatedPlayers = getRoomUsersData(roomCode);
+              io.to(roomCode).emit("player:update", updatedPlayers);
             }
-        });
-
-        console.log(`Game started in room ${roomCode}`);
-    });
-
-    socket.on("game:requestState", (data) => {
-        const { roomCode } = data;
-        const gameRoom = gameRooms.get(roomCode);
-
-        if (!gameRoom) {
-            socket.emit("error", "Game not found");
-            return;
+          }
         }
+      }
+    }
 
-        // Get the host ID from the room
-        const hostPlayer = Array.from(gameRoom.players.values()).find(p => p.isHost);
-        const hostId = hostPlayer ? hostPlayer.id : null;
-
-        // Send the current game state to the requesting client
-        socket.emit("game:started", {
-            roomCode,
-            gameMode: gameRoom.gameMode,
-            hostId: hostId,
-            gridWidth: gameRoom.gridWidth,
-            gridHeight: gameRoom.gridHeight,
-            initialState: {
-                players: Array.from(gameRoom.players.values()),
-                fruits: gameRoom.fruits
-            }
-        });
-
-        console.log(`Sent game state to ${socket.userData.name} for room ${roomCode}`);
-    });
-
-    // Handle player input (NEW)
-    socket.on("player:input", (data) => {
-        const { roomCode, playerId, input } = data;
-        const gameRoom = gameRooms.get(roomCode);
-
-        if (gameRoom && gameRoom.isRunning) {
-            gameRoom.handlePlayerInput(playerId, input);
-        }
-    });
-
-    // Handle return to lobby
-    socket.on("game:returnToLobby", (data) => {
-        const { roomCode } = data;
-        const gameRoom = gameRooms.get(roomCode);
-
-        if (gameRoom) {
-            gameRoom.stop();
-            gameRooms.delete(roomCode);
-        }
-
-        io.to(roomCode).emit("game:returnToLobby");
-        console.log(`Room ${roomCode} returned to lobby`);
-    });
-
-    // Handle disconnect
-    socket.on("disconnect", () => {
-        const roomCode = socket.userData?.roomCode;
-
-        if (roomCode) {
-            // Remove from game if in progress
-            const gameRoom = gameRooms.get(roomCode);
-            if (gameRoom) {
-                gameRoom.removePlayer(socket.userData.id);
-
-                // Check if room is empty
-                const room = io.sockets.adapter.rooms.get(roomCode);
-                if (!room || room.size === 0) {
-                    gameRoom.stop();
-                    gameRooms.delete(roomCode);
-                }
-            }
-
-            // Update room players (lobby data only)
-            const roomPlayers = getRoomUsersData(roomCode);
-            
-            // Check if room is now empty and clean up
-            if (roomPlayers.length === 0) {
-                rooms.delete(roomCode);
-                console.log(`Room ${roomCode} deleted - no players remaining`);
-            } else {
-                io.to(roomCode).emit("player:update", roomPlayers);
-
-                // Handle host reassignment if needed
-                if (socket.userData.isHost && roomPlayers.length > 0) {
-                    const newHost = roomPlayers[0];
-                    const newHostSocketId = getSocketIdByPlayerId(roomCode, newHost.id);
-                    if (newHostSocketId) {
-                        const newHostSocket = io.sockets.sockets.get(newHostSocketId);
-                        if (newHostSocket) {
-                            newHostSocket.userData.isHost = true;
-                            io.to(roomCode).emit("room:host", newHost.id);
-
-                            // Send updated players list with new host
-                            const updatedPlayers = getRoomUsersData(roomCode);
-                            io.to(roomCode).emit("player:update", updatedPlayers);
-                        }
-                    }
-                }
-            }
-        }
-
-        console.log("Client disconnected:", socket.id);
-    });
+    console.log("Client disconnected:", socket.id);
+  });
 });
 
 // Helper functions
 function getRoomUsersData(roomCode) {
-    const room = io.sockets.adapter.rooms.get(roomCode);
-    if (!room) return [];
+  const room = io.sockets.adapter.rooms.get(roomCode);
+  if (!room) return [];
 
-    const players = [];
-    for (const socketId of room) {
-        const socket = io.sockets.sockets.get(socketId);
-        if (socket && socket.userData) {
-            // Only send lobby-relevant data
-            players.push({
-                id: socket.userData.id,
-                name: socket.userData.name,
-                isHost: socket.userData.isHost || false
-            });
-        }
+  const players = [];
+  for (const socketId of room) {
+    const socket = io.sockets.sockets.get(socketId);
+    if (socket && socket.userData) {
+      // Only send lobby-relevant data
+      players.push({
+        id: socket.userData.id,
+        name: socket.userData.name,
+        isHost: socket.userData.isHost || false,
+      });
     }
-    return players;
+  }
+  return players;
 }
 
-
 function getSocketIdByPlayerId(roomCode, playerId) {
-    const room = io.sockets.adapter.rooms.get(roomCode);
+  const room = io.sockets.adapter.rooms.get(roomCode);
 
-    if (room) {
-        for (const socketId of room) {
-            const socket = io.sockets.sockets.get(socketId);
-            if (socket && socket.userData && socket.userData.id === playerId) {
-                return socketId;
-            }
-        }
+  if (room) {
+    for (const socketId of room) {
+      const socket = io.sockets.sockets.get(socketId);
+      if (socket && socket.userData && socket.userData.id === playerId) {
+        return socketId;
+      }
     }
+  }
 
-    return null;
+  return null;
 }
 
 // Start server
 server.listen(PORT, () => {
-    console.log(`Server running on http://localhost:${PORT}`);
+  console.log(`Server running on http://localhost:${PORT}`);
 });
