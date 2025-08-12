@@ -21,6 +21,11 @@ export function useGameRenderer(
   );
   const cellsRef = useRef<HTMLDivElement[]>([]);
   const smoothPositions = useRef<Map<string, Position>>(new Map());
+  const previousPositions = useRef<Map<string, Position>>(new Map());
+  const animationStartTime = useRef<Map<string, number>>(new Map());
+  const animationProgress = useRef<Map<string, number>>(new Map());
+  const animationFrameRef = useRef<number>(0);
+  
 
   useEffect(() => {
     trackerRef.current = new CellTracker(
@@ -38,6 +43,50 @@ export function useGameRenderer(
       fruitLookupRef.current.set(key, fruit);
     });
   }, [fruits]);
+
+  const getInterpolatedPosition = useCallback((positionKey: string, segmentIndex?: number, playerId?: string): Position | null => {
+    const currentPos = smoothPositions.current.get(positionKey);
+    const previousPos = previousPositions.current.get(positionKey);
+    const startTime = animationStartTime.current.get(positionKey);
+    
+    if (!currentPos || !previousPos || !startTime) {
+      return currentPos || null;
+    }
+    
+    const now = performance.now();
+    const animationDuration = 150;
+    
+    // Add progressive delay for body segments to create trailing effect
+    let delay = 0;
+    if (positionKey.includes('-body-') && typeof segmentIndex === 'number') {
+      delay = segmentIndex * 30; // 30ms delay per segment
+    }
+    
+    const adjustedStartTime = startTime + delay;
+    const elapsed = now - adjustedStartTime;
+    
+    // If we haven't reached this segment's start time yet, stay at previous position
+    if (elapsed < 0) {
+      return previousPos;
+    }
+    
+    const progress = Math.min(elapsed / animationDuration, 1);
+    
+    animationProgress.current.set(positionKey, progress);
+    
+    if (progress >= 1) {
+      previousPositions.current.delete(positionKey);
+      animationStartTime.current.delete(positionKey);
+      animationProgress.current.delete(positionKey);
+      return currentPos;
+    }
+    
+    // Linear interpolation
+    return {
+      x: previousPos.x + (currentPos.x - previousPos.x) * progress,
+      y: previousPos.y + (currentPos.y - previousPos.y) * progress
+    };
+  }, []);
 
   const updateCellDOM = useCallback(
       (index: number) => {
@@ -62,21 +111,47 @@ export function useGameRenderer(
           domCell.style.transition = "none";
           domCell.style.animation = "none";
         } else if (cell) {
-          // Snake segment rendering (simplified)
+          // Snake segment rendering with interpolation
           domCell.style.backgroundColor = cell.color;
           domCell.style.borderRadius = cell.type === "head" ? "40%" : "10%";
           domCell.style.animation = "none";
           domCell.style.transition = "none";
           
+          // Get interpolated position for smooth movement
+          // Use unique key for each segment
+          const positionKey = cell.type === "head" ? 
+            `${cell.playerId}-head` : 
+            `${cell.playerId}-body-${index}`;
+          
+          // Extract segment index from position key for body segments
+          let segmentIndex: number | undefined;
+          if (cell.type === "body") {
+            const match = positionKey.match(/-body-(\d+)$/);
+            segmentIndex = match ? parseInt(match[1], 10) : undefined;
+          }
+          
+          const interpolatedPos = getInterpolatedPosition(positionKey, segmentIndex, cell.playerId);
+          
+          let baseTransform = "";
+          if (interpolatedPos) {
+            // Calculate pixel offset from grid position
+            const gridX = index % responsiveSize.actualGridWidth;
+            const gridY = Math.floor(index / responsiveSize.actualGridWidth);
+            const offsetX = (interpolatedPos.x - gridX) * responsiveSize.cellSize;
+            const offsetY = (interpolatedPos.y - gridY) * responsiveSize.cellSize;
+            
+            baseTransform = `translate(${offsetX}px, ${offsetY}px)`;
+          }
+          
           if (cell.type === "head") {
-            // Head styling (simplified - no gradients for performance)
-            domCell.style.transform = "scale(1.15)";
+            // Head styling with interpolated position
+            domCell.style.transform = baseTransform + " scale(1.15)";
             domCell.style.boxShadow = `0 0 4px ${cell.color}`;
             domCell.style.zIndex = "2";
             domCell.style.opacity = "1";
           } else {
-            // Body styling (simplified - no fade calculations)
-            domCell.style.transform = "scale(1)";
+            // Body styling with interpolated position
+            domCell.style.transform = baseTransform + " scale(1)";
             domCell.style.boxShadow = "none";
             domCell.style.zIndex = "1";
             domCell.style.opacity = "0.8";
@@ -93,7 +168,7 @@ export function useGameRenderer(
           domCell.style.transition = "none";
         }
       },
-      [responsiveSize.actualGridWidth]
+      [responsiveSize.actualGridWidth, responsiveSize.cellSize, getInterpolatedPosition]
   );
 
   const coordinateToIndex = useCallback(
@@ -111,12 +186,23 @@ export function useGameRenderer(
       [responsiveSize.actualGridWidth, responsiveSize.actualGridHeight]
   );
 
+  // Batch update cells for performance
+  const batchUpdateCells = useCallback(
+      (indices: number[]) => {
+        requestAnimationFrame(() => {
+          indices.forEach(index => updateCellDOM(index));
+        });
+      },
+      [updateCellDOM]
+  );
+
   const addCellAt = useCallback(
       (
           x: number,
           y: number,
           type: "head" | "body" | "nothing",
-          player: Player
+          player: Player,
+          segmentIndex?: number // Add segment index for body parts
       ) => {
         if (type === "nothing") return;
 
@@ -131,10 +217,51 @@ export function useGameRenderer(
 
         trackerRef.current.setCell(index, cell);
 
-        // Store smooth position for potential future subpixel rendering
-        smoothPositions.current.set(`${player.id}-${type}`, { x, y });
+        // Create unique position key for each segment
+        const positionKey = type === "head" ? 
+          `${player.id}-head` : 
+          `${player.id}-body-${segmentIndex || index}`;
+        
+        const newPosition = { x, y };
+        const currentPosition = smoothPositions.current.get(positionKey);
+        
+        
+        // If position changed, start animation
+        if (currentPosition && (currentPosition.x !== x || currentPosition.y !== y)) {
+          previousPositions.current.set(positionKey, currentPosition);
+          animationStartTime.current.set(positionKey, performance.now());
+          animationProgress.current.set(positionKey, 0);
+          
+          // Start animation loop if not already running
+          if (animationFrameRef.current === 0) {
+            const animationLoop = () => {
+              const hasActiveAnimations = animationProgress.current.size > 0;
+              
+              if (hasActiveAnimations) {
+                // Update all cells with active animations
+                const indicesToUpdate: number[] = [];
+                
+                for (const [key] of animationProgress.current) {
+                  const pos = smoothPositions.current.get(key);
+                  if (pos) {
+                    const index = coordinateToIndex(pos.x, pos.y);
+                    indicesToUpdate.push(index);
+                  }
+                }
+                
+                batchUpdateCells(indicesToUpdate);
+                animationFrameRef.current = requestAnimationFrame(animationLoop);
+              } else {
+                animationFrameRef.current = 0;
+              }
+            };
+            animationFrameRef.current = requestAnimationFrame(animationLoop);
+          }
+        }
+        
+        smoothPositions.current.set(positionKey, newPosition);
       },
-      [coordinateToIndex]
+      [coordinateToIndex, batchUpdateCells]
   );
 
   const registerCell = useCallback(
@@ -151,16 +278,6 @@ export function useGameRenderer(
       []
   );
 
-  // Batch update cells for performance
-  const batchUpdateCells = useCallback(
-      (indices: number[]) => {
-        requestAnimationFrame(() => {
-          indices.forEach(index => updateCellDOM(index));
-        });
-      },
-      [updateCellDOM]
-  );
-
   // Clear all cells efficiently
   const clearAllCells = useCallback(() => {
     const totalCells = responsiveSize.actualGridWidth * responsiveSize.actualGridHeight;
@@ -175,6 +292,15 @@ export function useGameRenderer(
       }
     }
   }, [responsiveSize.actualGridWidth, responsiveSize.actualGridHeight]);
+
+  // Cleanup animation frame on unmount
+  useEffect(() => {
+    return () => {
+      if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+      }
+    };
+  }, []);
 
   return {
     updateCellDOM,
