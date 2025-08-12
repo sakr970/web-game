@@ -54,7 +54,7 @@ class GameRoom {
     this.isRunning = false;
 
     // Speed configuration - now in ticks instead of milliseconds
-    this.initialMoveInterval = gameMode === "hard" ? 6 : 9; // ticks between moves
+    this.initialMoveInterval = gameMode === "hard" ? 9 : 12; // ticks between moves
     this.minMoveInterval = 5; // fastest speed (5 ticks = 83.3ms)
     this.intervalDecreasePerScore = 1; // decrease interval every 5 points
   }
