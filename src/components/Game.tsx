@@ -486,7 +486,7 @@ const Game: React.FC<GameProps> = ({
           if (x >= 0 && x < gridWidth && y >= 0 && y < gridHeight) {
             const cellIndex = y * gridWidth + x;
             const type = index === 0 ? "head" : "body";
-            addCellAt(x, y, type, player, index); // Pass segment index for unique interpolation
+            addCellAt(x, y, type, player);
             cellsToUpdate.add(cellIndex);
           }
         });

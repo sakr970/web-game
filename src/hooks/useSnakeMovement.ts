@@ -84,8 +84,7 @@ export function useSnakeMovement(
                 x: number,
                 y: number,
                 type: "head" | "body" | "nothing",
-                player: Player,
-                segmentIndex?: number
+                player: Player
             ) => void
         ) => {
             // Store old head position
@@ -149,11 +148,11 @@ export function useSnakeMovement(
 
             // Update the old head position to body type
             if (player.snakeBody.length > 1) {
-                addCellAt(oldHeadX, oldHeadY, "body", player, 1); // Now segment index 1
+                addCellAt(oldHeadX, oldHeadY, "body", player);
             }
 
             // Add new head
-            addCellAt(player.posX, player.posY, "head", player, 0); // Head is segment index 0
+            addCellAt(player.posX, player.posY, "head", player);
         },
         [coordinateToIndex]
     );
