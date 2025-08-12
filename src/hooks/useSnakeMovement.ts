@@ -1,140 +1,165 @@
 import { useCallback, useRef, useEffect } from "react";
 import type { Player, Fruit } from "../types";
+import { SPEED_CONFIG } from "../constants";
 
 interface ResponsiveSize {
-  cellSize: number;
-  actualGridWidth: number;
-  actualGridHeight: number;
+    cellSize: number;
+    actualGridWidth: number;
+    actualGridHeight: number;
 }
 
 export function useSnakeMovement(
-  responsiveSize: ResponsiveSize,
-  players: Player[]
+    responsiveSize: ResponsiveSize,
+    players: Player[]
 ) {
-  const playersRef = useRef(players);
+    const playersRef = useRef(players);
 
-  useEffect(() => {
-    playersRef.current = players;
-  }, [players]);
+    useEffect(() => {
+        playersRef.current = players;
+    }, [players]);
 
-  const coordinateToIndex = useCallback(
-    (x: number, y: number): number => {
-      return y * responsiveSize.actualGridWidth + x;
-    },
-    [responsiveSize.actualGridWidth]
-  );
+    const coordinateToIndex = useCallback(
+        (x: number, y: number): number => {
+            return y * responsiveSize.actualGridWidth + x;
+        },
+        [responsiveSize.actualGridWidth]
+    );
 
-  const canMove = useCallback(
-    (player: Player): boolean => {
-      const nextX =
-        player.posX +
-        (player.direction === "left"
-          ? -1
-          : player.direction === "right"
-          ? 1
-          : 0);
-      const nextY =
-        player.posY +
-        (player.direction === "up" ? -1 : player.direction === "down" ? 1 : 0);
+    const canMove = useCallback(
+        (player: Player): boolean => {
+            const nextX =
+                player.posX +
+                (player.direction === "left"
+                    ? -1
+                    : player.direction === "right"
+                        ? 1
+                        : 0);
+            const nextY =
+                player.posY +
+                (player.direction === "up" ? -1 : player.direction === "down" ? 1 : 0);
 
-      // Check boundaries
-      if (
-        nextX < 0 ||
-        nextX >= responsiveSize.actualGridWidth ||
-        nextY < 0 ||
-        nextY >= responsiveSize.actualGridHeight
-      ) {
-        return false;
-      }
+            // Check boundaries
+            if (
+                nextX < 0 ||
+                nextX >= responsiveSize.actualGridWidth ||
+                nextY < 0 ||
+                nextY >= responsiveSize.actualGridHeight
+            ) {
+                return false;
+            }
 
-      // Check self-collision by checking against actual snake body
-      const wouldCollideWithSelf = player.snakeBody.some(
-        (segment) => segment.x === nextX && segment.y === nextY
-      );
-      if (wouldCollideWithSelf) {
-        return false;
-      }
+            // Check self-collision by checking against actual snake body
+            // Skip the last segment as it will move away
+            const wouldCollideWithSelf = player.snakeBody.slice(0, -1).some(
+                (segment) => segment.x === nextX && segment.y === nextY
+            );
+            if (wouldCollideWithSelf) {
+                return false;
+            }
 
-      // Check collision with other players
-      for (const otherPlayer of playersRef.current) {
-        if (otherPlayer.id !== player.id && otherPlayer.isAlive) {
-          const collisionWithOther = otherPlayer.snakeBody.some(
-            (segment) => segment.x === nextX && segment.y === nextY
-          );
-          if (collisionWithOther) {
-            return false;
-          }
-        }
-      }
+            // Check collision with other players
+            for (const otherPlayer of playersRef.current) {
+                if (otherPlayer.id !== player.id && otherPlayer.isAlive) {
+                    const collisionWithOther = otherPlayer.snakeBody.some(
+                        (segment) => segment.x === nextX && segment.y === nextY
+                    );
+                    if (collisionWithOther) {
+                        return false;
+                    }
+                }
+            }
 
-      return true;
-    },
-    [responsiveSize.actualGridWidth, responsiveSize.actualGridHeight]
-  );
+            return true;
+        },
+        [responsiveSize.actualGridWidth, responsiveSize.actualGridHeight]
+    );
 
-  const movePlayer = useCallback(
-    (
-      player: Player,
-      checkFruitCollision: (x: number, y: number) => Fruit | null,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      tracker: any,
-      addCellAt: (
-        x: number,
-        y: number,
-        type: "head" | "body" | "nothing",
-        player: Player
-      ) => void
-    ) => {
-      // Move player head to new position
-      switch (player.direction) {
-        case "left":
-          player.posX -= 1;
-          break;
-        case "right":
-          player.posX += 1;
-          break;
-        case "up":
-          player.posY -= 1;
-          break;
-        case "down":
-          player.posY += 1;
-          break;
-      }
+    const movePlayer = useCallback(
+        (
+            player: Player,
+            checkFruitCollision: ((x: number, y: number) => Fruit | null) | null,
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            tracker: any,
+            addCellAt: (
+                x: number,
+                y: number,
+                type: "head" | "body" | "nothing",
+                player: Player
+            ) => void
+        ) => {
+            // Store old head position
+            const oldHeadX = player.posX;
+            const oldHeadY = player.posY;
 
-      // Check fruit collision and grow snake if fruit eaten
-      const eatenFruit = checkFruitCollision(player.posX, player.posY);
-      if (eatenFruit) {
-        player.score += eatenFruit.points;
-        player.length += 1;
-      }
+            // Move player head to new position
+            switch (player.direction) {
+                case "left":
+                    player.posX -= 1;
+                    break;
+                case "right":
+                    player.posX += 1;
+                    break;
+                case "up":
+                    player.posY -= 1;
+                    break;
+                case "down":
+                    player.posY += 1;
+                    break;
+            }
 
-      // Update snake body array: add new head position
-      player.snakeBody.unshift({ x: player.posX, y: player.posY });
+            // Check fruit collision and grow snake if fruit eaten
+            let shouldGrow = false;
+            if (checkFruitCollision) {
+                const eatenFruit = checkFruitCollision(player.posX, player.posY);
+                if (eatenFruit) {
+                    player.score += eatenFruit.points;
+                    player.length += 1;
+                    shouldGrow = true;
 
-      // Remove tail if snake didn't grow (no fruit eaten)
-      let removedTail = null;
-      if (!eatenFruit && player.snakeBody.length > player.length) {
-        removedTail = player.snakeBody.pop();
-      }
+                    // SPEED INCREASE LOGIC USING CONFIG
+                    // Check if it's time for a speed increase based on score
+                    const totalFruitValue = Math.floor(player.score / SPEED_CONFIG.FRUITS_PER_SPEED_INCREASE);
+                    const previousFruitValue = Math.floor((player.score - eatenFruit.points) / SPEED_CONFIG.FRUITS_PER_SPEED_INCREASE);
 
-      // Clear the old tail position from the grid if it was removed
-      if (removedTail) {
-        const tailIndex = coordinateToIndex(removedTail.x, removedTail.y);
-        tracker.setCell(tailIndex, null);
-      }
+                    if (totalFruitValue > previousFruitValue) {
+                        // Increase speed (decrease the move interval)
+                        player.moveInterval = Math.max(
+                            SPEED_CONFIG.MINIMUM_MOVE_INTERVAL,
+                            player.moveInterval - SPEED_CONFIG.INTERVAL_DECREASE_AMOUNT
+                        );
+                    }
+                }
+            }
 
-      // Re-render the entire snake body to ensure no loose parts
-      player.snakeBody.forEach((segment, index) => {
-        const type = index === 0 ? "head" : "body";
-        addCellAt(segment.x, segment.y, type, player);
-      });
-    },
-    [coordinateToIndex]
-  );
+            // Update snake body array: add new head position
+            player.snakeBody.unshift({ x: player.posX, y: player.posY });
 
-  return {
-    coordinateToIndex,
-    canMove,
-    movePlayer,
-  };
+            // Remove tail if snake didn't grow
+            let removedTail = null;
+            if (!shouldGrow && player.snakeBody.length > player.length) {
+                removedTail = player.snakeBody.pop();
+            }
+
+            // Clear the old tail position from the grid if it was removed
+            if (removedTail) {
+                const tailIndex = coordinateToIndex(removedTail.x, removedTail.y);
+                tracker.setCell(tailIndex, null);
+            }
+
+            // Update the old head position to body type
+            if (player.snakeBody.length > 1) {
+                addCellAt(oldHeadX, oldHeadY, "body", player);
+            }
+
+            // Add new head
+            addCellAt(player.posX, player.posY, "head", player);
+        },
+        [coordinateToIndex]
+    );
+
+    return {
+        coordinateToIndex,
+        canMove,
+        movePlayer,
+    };
 }

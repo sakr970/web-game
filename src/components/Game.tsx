@@ -1,210 +1,597 @@
-import React, { useRef, useEffect, useMemo } from "react";
-import type { GameGrid, GameState, Player } from "../types";
-import Overlay from "./Overlay";
+import React, { useCallback, useEffect, useRef, useState, useMemo } from "react";
+import type { Fruit, GameGrid, GameState, Player, Direction } from "../types";
+import GameOverOverlay from "./GameOverOverlay";
+import "../styles/GameOverOverlay.css";
 
-
-// Import all the custom hooks
-import { useGameState } from "../hooks/useGameState";
+// Import hooks
 import { useResponsiveGrid } from "../hooks/useResponsiveGrid";
-import { useFruitSpawner } from "../hooks/useFruitSpawner";
 import { useGameRenderer } from "../hooks/useGameRenderer";
-import { useSnakeMovement } from "../hooks/useSnakeMovement";
+import { useMultiplayer } from "../hooks/useMultiplayer";
+import { useInterpolation } from "../hooks/useInterpolation";
 import { useGameLoop } from "../hooks/useGameLoop";
-import { useKeyboardControls } from "../hooks/useKeyboardControls";
+import { useSnakeMovement } from "../hooks/useSnakeMovement";
 
-const Game: React.FC<GameGrid & GameState> = ({
-  cellSize,
-  gridWidth,
-  gridHeight,
-  players,
-  environment,
-}) => {
-  // DOM refs
-  const gridRef = useRef<HTMLDivElement>(null);
+interface GameProps extends GameGrid, GameState {
+  roomCode?: string;
+  isMultiplayer?: boolean;
+  onReturnToLobby?: () => void;
+  onQuit?: () => void;
+}
 
-  // Game state management
-  const { fruits, setFruits, currentPlayerId } = useGameState(players);
+const Game: React.FC<GameProps> = ({
+                                     cellSize,
+                                     gridWidth,
+                                     gridHeight,
+                                     players: initialPlayers,
+                                     fruits: initialFruits,
+                                     environment,
+                                     roomCode,
+                                     isMultiplayer = false,
+                                     onReturnToLobby,
+                                     onQuit,
+                                   }) => {
+  // Game state
+  const [players, setPlayers] = useState(initialPlayers);
+  const [fruits, setFruits] = useState(initialFruits);
+  const [gameEnded, setGameEnded] = useState(false);
+  const [winner, setWinner] = useState<string | null>(null);
+
+  // Refs for real-time updates
+  const playersRef = useRef(players);
+  const localPlayerRef = useRef<Player | null>(null);
+  const currentDirection = useRef<string>("right");
+  const lastRenderTime = useRef(0);
+
+  // Current player ID
+  const currentPlayerId = useMemo(() => {
+    const storedId = localStorage.getItem("currentPlayerId");
+    return storedId || players[0]?.id || "";
+  }, [players]);
+
+  // Initialize interpolation hook (only for multiplayer)
+  const {
+    addState,
+    getAllInterpolatedStates,
+    updateRenderTime,
+    smoothPosition,
+  } = useInterpolation({
+    interpolationDelay: 100,
+    bufferSize: 20,
+  });
+
+  // Update refs
+  useEffect(() => {
+    playersRef.current = players;
+    localPlayerRef.current = players.find(p => p.id === currentPlayerId) || null;
+  }, [players, currentPlayerId]);
 
   // Responsive grid sizing
   const responsiveSize = useResponsiveGrid(gridWidth, gridHeight, cellSize);
 
-  // Calculate occupied cells for fruit spawning
-  const occupiedCells = useMemo(() => {
-    const occupied = new Set<string>();
+  // DOM rendering - render actual players directly, no interpolation in single player
+  const { updateCellDOM, addCellAt, tracker, registerCell } = useGameRenderer(
+      responsiveSize,
+      fruits
+  );
 
-    // Add all snake body segments
-    players.forEach((player) => {
-      if (player.isAlive && player.snakeBody) {
-        player.snakeBody.forEach((segment) => {
-          occupied.add(`${segment.x},${segment.y}`);
-        });
-      } else {
-        occupied.add(`${player.posX},${player.posY}`);
-      }
-    });
+  // Initialize cellsRef
+  const cellsRef = useRef<HTMLDivElement[]>([]);
 
-    // Add existing fruit positions to prevent spawning fruits on top of each other
-    fruits.forEach((fruit) => {
-      occupied.add(`${fruit.position.x},${fruit.position.y}`);
-    });
+  // ============================================
+  // Multiplayer handling
+  // ============================================
 
-    // Add obstacles if hard mode
-    if (environment.gameMode === "hard" && environment.obstacles) {
-      environment.obstacles.forEach((obstacle) => {
-        occupied.add(`${obstacle.x},${obstacle.y}`);
+  const handleGameStateUpdate = useCallback((state: {
+    players: Player[];
+    fruits?: Fruit[];
+    timestamp?: number;
+  }) => {
+    const timestamp = state.timestamp || Date.now();
+
+    // Only add to interpolation buffer in multiplayer for other players
+    if (isMultiplayer) {
+      state.players.forEach((player: Player) => {
+        if (player.id !== currentPlayerId) {
+          addState(player, timestamp);
+        }
       });
     }
 
-    return occupied;
-  }, [players, fruits, environment]);
+    // Update players state
+    setPlayers(state.players);
 
-  // Fruit management
-  const { checkFruitCollision } = useFruitSpawner(
-    gridWidth,
-    gridHeight,
-    occupiedCells,
-    fruits,
-    setFruits,
-    environment
-  );
-
-  // DOM rendering
-  const { updateCellDOM, addCellAt, tracker, cellsRef } = useGameRenderer(
-    responsiveSize,
-    fruits
-  );
-
-  // Snake movement logic
-  const { canMove, movePlayer } = useSnakeMovement(responsiveSize, players);
-
-  // Complete move function
-  const move = (player: Player) => {
-    if (!canMove(player)) {
-      // Game should end here - you might want to add proper game end logic
-      return;
+    // Update fruits if changed
+    if (state.fruits) {
+      setFruits(state.fruits);
     }
+  }, [currentPlayerId, addState, isMultiplayer]);
 
-    movePlayer(player, checkFruitCollision, tracker, addCellAt);
+  const handleFruitSpawned = useCallback((fruit: Fruit) => {
+    setFruits(prev => [...prev, fruit]);
+  }, []);
 
-    // Update only changed cells in the DOM
-    const changedIndices = tracker.getChangedIndices();
-    changedIndices.forEach((index) => updateCellDOM(index));
-  };
+  const handleFruitEaten = useCallback((data: {
+    fruitId: string;
+    playerId: string;
+    newScore: number;
+  }) => {
+    // Remove fruit
+    setFruits(prev => prev.filter(f => f.id !== data.fruitId));
 
-  // Game loop
-  const { togglePause } = useGameLoop({
-    players,
-    move,
+    // Update player score
+    setPlayers(prev => prev.map(p =>
+        p.id === data.playerId
+            ? { ...p, score: data.newScore }
+            : p
+    ));
+  }, []);
+
+  const handlePlayerDied = useCallback((data: {
+    playerId: string;
+  }) => {
+    setPlayers(prev => prev.map(p =>
+        p.id === data.playerId
+            ? { ...p, isAlive: false }
+            : p
+    ));
+  }, []);
+
+  const handleGameEnded = useCallback((data: {
+    winner: string | null;
+    finalPlayers?: Player[];
+  }) => {
+    // Update players with final states first
+    if (data.finalPlayers) {
+      setPlayers(data.finalPlayers);
+    }
+    
+    // Small delay to ensure state update processes before showing game over screen
+    setTimeout(() => {
+      setGameEnded(true);
+      setWinner(data.winner);
+    }, 100);
+  }, []);
+
+  // Multiplayer hook
+  const {
+    sendInput,
+  } = useMultiplayer({
+    roomCode: roomCode || "",
+    currentPlayerId: currentPlayerId || "",
+    onGameStateUpdate: handleGameStateUpdate,
+    onFruitSpawned: handleFruitSpawned,
+    onFruitEaten: handleFruitEaten,
+    onPlayerDied: handlePlayerDied,
+    onGameEnded: handleGameEnded,
   });
+
+  // ============================================
+  // Initialize fruits for single player
+  // ============================================
+
+  useEffect(() => {
+    if (!isMultiplayer && fruits.length === 0) {
+      // Spawn initial fruits
+      const initialFruits: Fruit[] = [];
+      const fruitCount = environment.minFruits || 4;
+
+      for (let i = 0; i < fruitCount; i++) {
+        initialFruits.push({
+          id: `fruit-${Date.now()}-${i}`,
+          position: {
+            x: Math.floor(Math.random() * gridWidth),
+            y: Math.floor(Math.random() * gridHeight),
+          },
+          type: Math.random() > 0.8 ? "bonus" : "normal",
+          points: Math.random() > 0.8 ? 50 : 10,
+          spawnTime: Date.now(),
+        });
+      }
+
+      setFruits(initialFruits);
+    }
+  }, [isMultiplayer, fruits.length, gridWidth, gridHeight, environment.minFruits]);
+
+  // ============================================
+  // Movement and collision detection
+  // ============================================
+
+  const { movePlayer, canMove } = useSnakeMovement(responsiveSize, players);
+
+  const checkFruitCollision = useCallback(
+      (x: number, y: number): Fruit | null => {
+        return fruits.find(f => f.position.x === x && f.position.y === y) || null;
+      },
+      [fruits]
+  );
+
+  const handleMove = useCallback(
+      (player: Player) => {
+        if (!canMove(player)) {
+          // Player died
+          if (isMultiplayer) {
+            // Server will handle death
+            return;
+          } else {
+            // Single player - handle locally
+            setPlayers(prev => prev.map(p =>
+                p.id === player.id ? { ...p, isAlive: false } : p
+            ));
+            return;
+          }
+        }
+
+        // Track eaten fruit
+        let eatenFruitId: string | null = null;
+
+        // Create a modified checkFruitCollision that tracks which fruit was eaten
+        const checkAndTrackFruit = (x: number, y: number): Fruit | null => {
+          const fruit = checkFruitCollision(x, y);
+          if (fruit) {
+            eatenFruitId = fruit.id;
+          }
+          return fruit;
+        };
+
+        // Move the player (this updates player in place and handles scoring)
+        movePlayer(player, checkAndTrackFruit, tracker, addCellAt);
+
+        // Handle fruit spawning in single player
+        if (eatenFruitId && !isMultiplayer) {
+          // Remove eaten fruit
+          setFruits(prev => prev.filter(f => f.id !== eatenFruitId));
+
+          // Spawn new fruit at random position
+          const newFruit: Fruit = {
+            id: `fruit-${Date.now()}-${Math.random()}`,
+            position: {
+              x: Math.floor(Math.random() * gridWidth),
+              y: Math.floor(Math.random() * gridHeight),
+            },
+            type: Math.random() > 0.8 ? "bonus" : "normal",
+            points: Math.random() > 0.8 ? 50 : 10,
+            spawnTime: Date.now(),
+          };
+          setFruits(prev => [...prev, newFruit]);
+        }
+
+        // Update player state with the modified player
+        setPlayers(prev => prev.map(p =>
+            p.id === player.id ? { ...player } : p
+        ));
+      },
+      [canMove, movePlayer, checkFruitCollision, tracker, addCellAt, isMultiplayer, gridWidth, gridHeight]
+  );
+
+  // ============================================
+  // Game controls
+  // ============================================
+
+  const handleDirectionChange = useCallback(
+      (newDirection: string) => {
+        const player = localPlayerRef.current;
+        if (!player || !player.isAlive || gameEnded) return;
+
+        // Prevent reverse direction
+        const opposites: { [key: string]: string } = {
+          up: "down",
+          down: "up",
+          left: "right",
+          right: "left",
+        };
+
+        if (opposites[newDirection] === currentDirection.current) return;
+
+        currentDirection.current = newDirection;
+
+        if (isMultiplayer) {
+          // Send input to server (prediction is handled internally by useMultiplayer)
+          sendInput(newDirection as Direction);
+        } else {
+          // Update local player direction
+          setPlayers(prev => prev.map(p =>
+              p.id === currentPlayerId
+                  ? { ...p, direction: newDirection as Direction }
+                  : p
+          ));
+        }
+      },
+      [isMultiplayer, sendInput, currentPlayerId, gameEnded]
+  );
 
   // Keyboard controls
-  useKeyboardControls({
-    currentPlayerId,
-    players,
-    onTogglePause: togglePause,
+  useEffect(() => {
+    const handleKeyPress = (event: KeyboardEvent) => {
+      switch (event.key) {
+        case 'ArrowLeft':
+        case 'a':
+          handleDirectionChange('left');
+          break;
+        case 'ArrowRight':
+        case 'd':
+          handleDirectionChange('right');
+          break;
+        case 'ArrowUp':
+        case 'w':
+          handleDirectionChange('up');
+          break;
+        case 'ArrowDown':
+        case 's':
+          handleDirectionChange('down');
+          break;
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyPress);
+    return () => window.removeEventListener('keydown', handleKeyPress);
+  }, [handleDirectionChange]);
+
+  // ============================================
+  // Optimized game loop
+  // ============================================
+
+  const { pauseGame } = useGameLoop({
+    players: isMultiplayer ? [] : players, // Disable local game loop in multiplayer
+    move: handleMove,
+    currentPlayerId: isMultiplayer ? currentPlayerId : undefined,
+    isMultiplayer,
   });
 
-  // Update DOM when fruits change
-  useEffect(() => {
-    for (
-      let i = 0;
-      i < responsiveSize.actualGridWidth * responsiveSize.actualGridHeight;
-      i++
-    ) {
-      updateCellDOM(i);
-    }
-  }, [
-    fruits,
-    responsiveSize.actualGridWidth,
-    responsiveSize.actualGridHeight,
-    updateCellDOM,
-  ]);
+  // ============================================
+  // Interpolation render loop (multiplayer only)
+  // ============================================
 
-  // Initialize all snakes
   useEffect(() => {
-    players.forEach((player: Player) => {
-      if (player.isAlive) {
-        // Initialize snake body
-        player.snakeBody.forEach((segment, index) => {
-          const type = index === 0 ? "head" : "body";
-          addCellAt(segment.x, segment.y, type, player);
-        });
+    if (!isMultiplayer || gameEnded) return;
 
-        // Set default speed if not set
-        if (!player.speed) {
-          player.speed = environment.gameMode === "hard" ? 100 : 150;
+    let animationId: number;
+    const interpolationLoop = (timestamp: number) => {
+      // Throttle to ~30 FPS for interpolation
+      if (timestamp - lastRenderTime.current < 33.33) {
+        animationId = requestAnimationFrame(interpolationLoop);
+        return;
+      }
+      lastRenderTime.current = timestamp;
+
+      // Update render time
+      const deltaTime = updateRenderTime();
+
+      // Get interpolated states for remote players only
+      const interpolatedStates = getAllInterpolatedStates(playersRef.current, currentPlayerId);
+
+      // Update only remote players with interpolated positions
+      const updatedPlayers = playersRef.current.map(player => {
+        if (player.id === currentPlayerId) {
+          // Local player - no interpolation
+          return player;
         }
+
+        // Find interpolated state for this player
+        const interpolated = interpolatedStates.find(p => p.id === player.id);
+        if (interpolated && interpolated.snakeBody.length > 0) {
+          // Apply smooth interpolation to head position only
+          const smoothedHead = smoothPosition(
+              player.snakeBody[0],
+              interpolated.snakeBody[0],
+              deltaTime / 1000,
+              5 // Reduced smoothing factor for less lag
+          );
+
+          return {
+            ...interpolated,
+            snakeBody: [smoothedHead, ...interpolated.snakeBody.slice(1)],
+            posX: Math.round(smoothedHead.x),
+            posY: Math.round(smoothedHead.y),
+          };
+        }
+
+        return player;
+      });
+
+      // More precise change detection - only check integer positions
+      const hasChanges = updatedPlayers.some((player, index) => {
+        const currentPlayer = playersRef.current[index];
+        if (!currentPlayer || !player.snakeBody[0] || !currentPlayer.snakeBody[0]) return true;
+        
+        return (
+          Math.round(player.snakeBody[0].x) !== Math.round(currentPlayer.snakeBody[0].x) ||
+          Math.round(player.snakeBody[0].y) !== Math.round(currentPlayer.snakeBody[0].y) ||
+          player.snakeBody.length !== currentPlayer.snakeBody.length ||
+          player.isAlive !== currentPlayer.isAlive
+        );
+      });
+      
+      if (hasChanges) {
+        setPlayers(updatedPlayers);
+      }
+
+      animationId = requestAnimationFrame(interpolationLoop);
+    };
+
+    animationId = requestAnimationFrame(interpolationLoop);
+
+    return () => {
+      cancelAnimationFrame(animationId);
+    };
+  }, [isMultiplayer, gameEnded, updateRenderTime, getAllInterpolatedStates, currentPlayerId, smoothPosition]);
+
+  // ============================================
+  // Check for game over
+  // ============================================
+
+  useEffect(() => {
+    const alivePlayers = players.filter(p => p.isAlive);
+
+    if (!gameEnded && alivePlayers.length <= 1 && !isMultiplayer && players.length > 0) {
+      setGameEnded(true);
+      setWinner(alivePlayers[0]?.name || null);
+      pauseGame();
+    }
+  }, [players, gameEnded, isMultiplayer, pauseGame]);
+
+  // ============================================
+  // Render cells when state changes (OPTIMIZED)
+  // ============================================
+
+  const lastRenderedPlayersRef = useRef<Player[]>([]);
+
+  useEffect(() => {
+    if (!cellsRef.current) return;
+
+    // Skip re-render if nothing changed
+    const playersChanged = players.some((player, index) => {
+      const lastPlayer = lastRenderedPlayersRef.current[index];
+      if (!lastPlayer) return true;
+      
+      return (
+        player.isAlive !== lastPlayer.isAlive ||
+        player.snakeBody.length !== lastPlayer.snakeBody.length ||
+        player.snakeBody.some((segment, segIndex) => {
+          const lastSegment = lastPlayer.snakeBody[segIndex];
+          return !lastSegment || 
+                 Math.round(segment.x) !== Math.round(lastSegment.x) ||
+                 Math.round(segment.y) !== Math.round(lastSegment.y);
+        })
+      );
+    });
+
+    // Always re-render if players or fruits changed (simplified for now)
+    if (!playersChanged && lastRenderedPlayersRef.current.length === players.length) {
+      // Still need to check if fruits changed - for now, just re-render
+      // TODO: Add fruit change detection if needed for performance
+    }
+
+    // Store current state for next comparison
+    lastRenderedPlayersRef.current = JSON.parse(JSON.stringify(players));
+
+    // Track which cells need updates
+    const cellsToUpdate = new Set<number>();
+    const totalCells = gridWidth * gridHeight;
+
+    // Clear all cells first (but don't update DOM yet)
+    for (let i = 0; i < totalCells; i++) {
+      if (tracker.getCell(i)) {
+        tracker.setCell(i, null);
+        cellsToUpdate.add(i);
+      }
+    }
+
+    // Render all players (but don't update DOM yet)
+    players.forEach((player) => {
+      if (player.isAlive && player.snakeBody) {
+        player.snakeBody.forEach((segment, index) => {
+          const x = Math.round(segment.x);
+          const y = Math.round(segment.y);
+
+          if (x >= 0 && x < gridWidth && y >= 0 && y < gridHeight) {
+            const cellIndex = y * gridWidth + x;
+            const type = index === 0 ? "head" : "body";
+            addCellAt(x, y, type, player);
+            cellsToUpdate.add(cellIndex);
+          }
+        });
       }
     });
 
-    // Initial render
-    const changedIndices = tracker.getChangedIndices();
-    changedIndices.forEach((index: number) => updateCellDOM(index));
-  }, [addCellAt, updateCellDOM, environment.gameMode, players, tracker]);
+    // Add fruit positions to cells that need updating
+    fruits.forEach((fruit) => {
+      const x = Math.round(fruit.position.x);
+      const y = Math.round(fruit.position.y);
+      
+      if (x >= 0 && x < gridWidth && y >= 0 && y < gridHeight) {
+        const cellIndex = y * gridWidth + x;
+        cellsToUpdate.add(cellIndex);
+      }
+    });
 
-  // Grid styles
-  const gridStyle: React.CSSProperties = {
-    display: "grid",
-    gridTemplateColumns: `repeat(${responsiveSize.actualGridWidth}, ${responsiveSize.cellSize}px)`,
-    gridTemplateRows: `repeat(${responsiveSize.actualGridHeight}, ${responsiveSize.cellSize}px)`,
-    gap: "0px", // No grid lines
-    backgroundColor: "#111",
-    border: "2px solid #333",
-    borderRadius: "8px",
-    overflow: "hidden",
-  };
+    // Batch update only the cells that changed
+    requestAnimationFrame(() => {
+      cellsToUpdate.forEach(index => updateCellDOM(index));
+    });
+  }, [players, fruits, gridWidth, gridHeight, tracker, addCellAt, updateCellDOM]);
 
-  const cellStyle: React.CSSProperties = {
-    width: `${responsiveSize.cellSize}px`,
-    height: `${responsiveSize.cellSize}px`,
-    backgroundColor: "#000",
-    border: "none", // No cell borders
-  };
-  
-  return (
-    <div className="game-container">
-    <Overlay
-      currentPlayerId={currentPlayerId}
-      scores={players.map((player) => ({ id: player.id, score: player.score }))}
-    />
-      <div className="game-info">
-        <div className="players-status">
-          {players.map((player) => (
-            <div
-              key={player.id}
-              className={`player-status ${player.id === currentPlayerId ? "current" : ""
-                } ${!player.isAlive ? "eliminated" : ""}`}
-            >
-              <strong>
-                {player.name} {player.id === currentPlayerId ? "(You)" : ""}
-              </strong>
-              <br />
-              Score: {player.score} | Length: {player.length}
-            </div>
-          ))}
-        </div>
-        <p>
-          Game Mode: {environment.gameMode} | Fruits: {fruits.length}/
-          {environment.maxFruits} | Controls: Arrow Keys/WASD to move, Space to
-          pause
-        </p>
-      </div>
+  // ============================================
+  // Render
+  // ============================================
 
-      <div ref={gridRef} style={gridStyle}>
-        {Array.from({
-          length:
-            responsiveSize.actualGridWidth * responsiveSize.actualGridHeight,
-        }).map((_, index) => (
-          <div
-            key={index}
+  // Generate grid cells
+
+  const gridCells = [];
+  const totalCells = gridWidth * gridHeight;
+
+  for (let i = 0; i < totalCells; i++) {
+    gridCells.push(
+        <div
+            key={i}
+            className="game-cell"
             ref={(el) => {
-              if (el) cellsRef.current[index] = el;
+              if (el) {
+                cellsRef.current[i] = el;
+                // Register cell with tracker
+                registerCell(i, el);
+              }
             }}
-            style={cellStyle}
-          />
-        ))}
+            style={{
+              width: `${responsiveSize.cellSize}px`,
+              height: `${responsiveSize.cellSize}px`,
+              backgroundColor: "transparent",
+            }}
+        />
+    );
+  }
+
+  return (
+      <div className="game-wrapper">
+
+        <div className="game-info">
+          <div className="game-info-header">
+            <h3>Snake Battle - {environment.gameMode.toUpperCase()} Mode</h3>
+          </div>
+          <div className="players-status">
+            {players.map((player) => (
+                <div
+                    key={player.id}
+                    className={`player-status ${
+                        player.id === currentPlayerId ? "current" : ""
+                    } ${!player.isAlive ? "eliminated" : ""}`}
+                >
+                  <strong>{player.name}</strong>
+                  {player.id === currentPlayerId && " (You)"}
+                  <br />
+                  Score: {player.score} | Length: {player.length}
+                </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="game-container">
+          <div
+              className="game-grid"
+              style={{
+                display: "grid",
+                gridTemplateColumns: `repeat(${gridWidth}, ${responsiveSize.cellSize}px)`,
+                gridTemplateRows: `repeat(${gridHeight}, ${responsiveSize.cellSize}px)`,
+                gap: "0px",
+                backgroundColor: "#111",
+                border: "2px solid #333",
+                borderRadius: "8px",
+              }}
+          >
+            {gridCells}
+          </div>
+        </div>
+
+        {gameEnded && (
+            <GameOverOverlay
+                winner={winner}
+                players={players}
+                onReturnToLobby={onReturnToLobby}
+                onQuit={onQuit}
+                currentPlayerId={currentPlayerId}
+                isMultiplayer={isMultiplayer}
+            />
+        )}
       </div>
-    </div>
   );
 };
 

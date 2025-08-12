@@ -1,17 +1,39 @@
-import { useCallback, useEffect } from "react";
+import React, { useCallback, useEffect } from "react";
 import { getRandomEmptyCell } from "../utils/gridUtils";
 import type { Fruit, GameEnviroment } from "../types";
 
 export function useFruitSpawner(
-  gridWidth: number,
-  gridHeight: number,
-  occupiedCells: Set<string>,
-  fruits: Fruit[],
-  setFruits: React.Dispatch<React.SetStateAction<Fruit[]>>,
-  environment: GameEnviroment
+    gridWidth: number,
+    gridHeight: number,
+    occupiedCells: Set<string>,
+    fruits: Fruit[],
+    setFruits: React.Dispatch<React.SetStateAction<Fruit[]>>,
+    environment: GameEnviroment,
+    isMultiplayer: boolean = false
 ) {
+  const checkFruitCollision = useCallback(
+      (x: number, y: number) => {
+        const fruit = fruits.find(
+            (f) => f.position.x === x && f.position.y === y
+        );
+        if (fruit) {
+          // In multiplayer, DO NOT remove fruit locally or spawn replacement
+          // Server will handle it
+          if (!isMultiplayer) {
+            setFruits((prev) => prev.filter((f) => f.id !== fruit.id));
+            // Note: Fruit replacement is handled by the main fruit spawning effect
+          }
+          return fruit;
+        }
+        return null;
+      },
+      [fruits, isMultiplayer, setFruits]
+  );
+
   // Fruit management functions
   const spawnFruit = useCallback(() => {
+    if (isMultiplayer) return; // Never spawn locally in multiplayer
+
     if (fruits.length >= environment.maxFruits) return;
 
     // Create enhanced occupied set that includes existing fruits
@@ -39,32 +61,17 @@ export function useFruitSpawner(
     gridHeight,
     occupiedCells,
     setFruits,
+    isMultiplayer,
   ]);
 
-  const checkFruitCollision = useCallback(
-    (x: number, y: number) => {
-      const fruit = fruits.find(
-        (f) => f.position.x === x && f.position.y === y
-      );
-      if (fruit) {
-        setFruits((prev) => prev.filter((f) => f.id !== fruit.id));
-        // Spawn replacement fruit
-        setTimeout(() => spawnFruit(), 500);
-        return fruit;
-      }
-      return null;
-    },
-    [fruits, spawnFruit, setFruits]
-  );
-
-  // Initialize fruits
+  // Initialize fruits only in single player
   useEffect(() => {
-    if (fruits.length < environment.minFruits) {
+    if (!isMultiplayer && fruits.length < environment.minFruits) {
       for (let i = 0; i < environment.minFruits; i++) {
         setTimeout(() => spawnFruit(), i * 200);
       }
     }
-  }, [fruits.length, environment.minFruits, spawnFruit]);
+  }, [fruits.length, environment.minFruits, spawnFruit, isMultiplayer]);
 
   return {
     spawnFruit,

@@ -1,4 +1,4 @@
-import {createContext, type ReactNode, useCallback, useContext, useEffect, useState} from "react";
+import {createContext, type ReactNode, useCallback, useEffect, useState} from "react";
 import io from "socket.io-client";
 
 // Use ReturnType to get the type of what io() returns
@@ -11,7 +11,7 @@ interface SocketContextType {
 }
 
 // Create context with the proper type
-const SocketContext = createContext<SocketContextType | null>(null);
+export const SocketContext = createContext<SocketContextType | null>(null);
 
 export function SocketProvider({ children }: { children: ReactNode }) {
     const [socket, setSocket] = useState<SocketType | null>(null);
@@ -19,12 +19,19 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 
     useEffect(() => {
         const newSocket = io("http://localhost:5000", {
-            forceNew: true
+            forceNew: true,
+            transports: ['websocket'], // Force WebSocket for lowest latency
+            timeout: 5000,
+            upgrade: false // Skip polling, go straight to WebSocket
         });
 
         newSocket.on('connect', () => {
             console.log('Socket connected:', newSocket.id);
             setSocket(newSocket);
+        });
+
+        newSocket.on('disconnect', () => {
+            console.log('Socket disconnected:', newSocket.id);
         });
 
         return () => {
@@ -44,10 +51,3 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     );
 }
 
-export const useSocket = () => {
-    const context = useContext(SocketContext);
-    if (!context) {
-        throw new Error('useSocket must be used within a SocketProvider');
-    }
-    return context;
-};

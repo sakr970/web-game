@@ -1,0 +1,110 @@
+import React from "react";
+import { useNavigate } from "react-router-dom";
+import type { Player } from "../types";
+import '../styles/GameOverOverlay.css'
+
+interface GameOverOverlayProps {
+    winner: string | null;
+    players: Player[];
+    onReturnToLobby?: () => void;
+    onQuit?: () => void;
+    currentPlayerId?: string;
+    isMultiplayer?: boolean;
+}
+
+const GameOverOverlay: React.FC<GameOverOverlayProps> = ({ 
+    winner, 
+    players, 
+    onReturnToLobby, 
+    onQuit,
+    currentPlayerId,
+    isMultiplayer = false
+}) => {
+    const navigate = useNavigate();
+    
+    // Sort players by score
+    const sortedPlayers = [...players].sort((a, b) => b.score - a.score);
+    
+    // Check if current player is host
+    const currentPlayer = players.find(p => p.id === currentPlayerId);
+    const isHost = currentPlayer?.isHost || false;
+    
+    
+    const handleReturnToLobby = () => {
+        if (onReturnToLobby) {
+            onReturnToLobby();
+        } else {
+            // Fallback navigation
+            navigate('/home');
+        }
+    };
+
+    const handleQuit = () => {
+        if (onQuit) {
+            onQuit();
+        } else {
+            // Fallback - disconnect and go to lobby page
+            navigate('/lobby');
+        }
+    };
+
+    return (
+        <div className="game-over-overlay">
+            <div className="game-over-content">
+                <h1 className="game-over-title">Game Over!</h1>
+
+                {winner && (
+                    <div className="winner-announcement">
+                        <h2>🏆 Winner: {winner} 🏆</h2>
+                    </div>
+                )}
+
+                <div className="final-scores">
+                    <h3>Final Scores</h3>
+                    <div className="scores-list">
+                        {sortedPlayers.map((player, index) => (
+                            <div
+                                key={player.id}
+                                className={`score-item ${index === 0 ? 'winner' : ''} ${!player.isAlive ? 'eliminated' : ''}`}
+                            >
+                                <span className="rank">#{index + 1}</span>
+                                <span className="player-name">{player.name}</span>
+                                <span className="player-score">{player.score} pts</span>
+                                {!player.isAlive && <span className="status">(Eliminated)</span>}
+                            </div>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="game-over-actions">
+                    {isMultiplayer ? (
+                        // Multiplayer game over actions
+                        <>
+                            {isHost === true ? (
+                                // Host controls
+                                <button onClick={handleReturnToLobby} className="btn-primary">
+                                    Return to Lobby
+                                </button>
+                            ) : (
+                                // Non-host UI
+                                <>
+                                    <p className="waiting-message">Waiting for host to return to lobby...</p>
+                                    <button onClick={handleQuit} className="btn-secondary">
+                                        Quit
+                                    </button>
+                                </>
+                            )}
+                        </>
+                    ) : (
+                        // Single player game over actions
+                        <button onClick={() => window.location.reload()} className="btn-primary">
+                            Play Again
+                        </button>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+};
+
+export default GameOverOverlay;
