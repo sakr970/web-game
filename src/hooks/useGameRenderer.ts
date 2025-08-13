@@ -51,36 +51,42 @@ export function useGameRenderer(
       // Check if there's a fruit at this position (optimized lookup)
       const x = index % responsiveSize.actualGridWidth;
       const y = Math.floor(index / responsiveSize.actualGridWidth);
-      const fruit = fruitLookupRef.current.get(`${x},${y}`);
 
+      // Use transform for position
+      domCell.style.transform = `translate(${x * responsiveSize.cellSize}px, ${
+        y * responsiveSize.cellSize
+      }px)`;
+
+      // Fruit rendering
+      const fruit = fruitLookupRef.current.get(`${x},${y}`);
       if (fruit) {
         // Fruit rendering (simplified for performance)
         domCell.style.backgroundColor =
           fruit.type === "bonus" ? "#FFD700" : "#FF4444";
         domCell.style.borderRadius = "50%";
-        domCell.style.transform = "scale(1)";
+        // domCell.style.transform = "scale(1)";
         domCell.style.opacity = "1";
         domCell.style.boxShadow =
           fruit.type === "bonus" ? "0 0 5px #FFD700" : "none";
         domCell.style.zIndex = "1";
-        domCell.style.transition = "none";
-        domCell.style.animation = "none";
+        domCell.style.transition = "background-color 0.1s, opacity 0.1s";
+        // domCell.style.animation = "none";
       } else if (cell) {
         // Snake segment rendering (simplified)
         domCell.style.backgroundColor = cell.color;
         domCell.style.borderRadius = cell.type === "head" ? "40%" : "10%";
-        domCell.style.animation = "none";
-        domCell.style.transition = "none";
+        // domCell.style.animation = "none";
+        domCell.style.transition = "background-color 0.1s, opacity 0.1s";
 
         if (cell.type === "head") {
           // Head styling (simplified - no gradients for performance)
-          domCell.style.transform = "scale(1.15)";
+          //   domCell.style.transform = "scale(1.15)";
           domCell.style.boxShadow = `0 0 4px ${cell.color}`;
           domCell.style.zIndex = "2";
           domCell.style.opacity = "1";
         } else {
           // Body styling (simplified - no fade calculations)
-          domCell.style.transform = "scale(1)";
+          //   domCell.style.transform = "scale(1)";
           domCell.style.boxShadow = "none";
           domCell.style.zIndex = "1";
           domCell.style.opacity = "0.8";
@@ -89,15 +95,15 @@ export function useGameRenderer(
         // Empty cell (optimized)
         domCell.style.backgroundColor = "transparent";
         domCell.style.borderRadius = "0";
-        domCell.style.transform = "scale(1)";
+        // domCell.style.transform = "scale(1)";
         domCell.style.boxShadow = "none";
-        domCell.style.animation = "none";
+        // domCell.style.animation = "none";
         domCell.style.zIndex = "0";
         domCell.style.opacity = "0";
-        domCell.style.transition = "none";
+        domCell.style.transition = "background-color 0.1s, opacity 0.1s";
       }
     },
-    [responsiveSize.actualGridWidth]
+    [responsiveSize.actualGridWidth, responsiveSize.cellSize]
   );
 
   const coordinateToIndex = useCallback(
@@ -154,9 +160,12 @@ export function useGameRenderer(
         cellsRef.current[index] = element;
 
         // Add base styles for smooth rendering
+        element.style.position = "absolute";
         element.style.willChange = "transform, opacity, background-color";
         element.style.backfaceVisibility = "hidden";
         element.style.perspective = "1000px";
+        element.style.transition =
+          "transform 0.08s linear, background-color 0.1s, opacity 0.1s";
       }
     },
     []
@@ -197,9 +206,9 @@ export function useGameRenderer(
       trackerRef.current.setCell(i, null);
       const domCell = cellsRef.current[i];
       if (domCell) {
-        domCell.style.transition = "none";
+        // domCell.style.transition = "none";
         domCell.style.backgroundColor = "transparent";
-        domCell.style.transform = "scale(1)";
+        domCell.style.transform = "none";
         domCell.style.opacity = "0";
       }
     }
