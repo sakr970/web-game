@@ -5,7 +5,14 @@ import React, {
   useState,
   useMemo,
 } from "react";
-import type { Fruit, GameGrid, GameState, Player, Direction } from "../types";
+import type {
+  Fruit,
+  GameGrid,
+  GameState,
+  Player,
+  Direction,
+  Obstacles,
+} from "../types";
 import GameOverOverlay from "./GameOverOverlay";
 import Overlay from "./Overlay";
 import "../styles/GameOverOverlay.css";
@@ -41,6 +48,9 @@ const Game: React.FC<GameProps> = ({
   // Game state
   const [players, setPlayers] = useState(initialPlayers);
   const [fruits, setFruits] = useState(initialFruits);
+  const [obstacles, setObstacles] = useState<Obstacles[]>(
+    environment.obstacles || []
+  );
   const [gameEnded, setGameEnded] = useState(false);
   const [winner, setWinner] = useState<string | null>(null);
 
@@ -91,7 +101,12 @@ const Game: React.FC<GameProps> = ({
   // ============================================
 
   const handleGameStateUpdate = useCallback(
-    (state: { players: Player[]; fruits?: Fruit[]; timestamp?: number }) => {
+    (state: {
+      players: Player[];
+      fruits?: Fruit[];
+      obstacles?: Obstacles[];
+      timestamp?: number;
+    }) => {
       const timestamp = state.timestamp || Date.now();
 
       // Only add to interpolation buffer in multiplayer for other players
@@ -109,6 +124,11 @@ const Game: React.FC<GameProps> = ({
       // Update fruits if changed
       if (state.fruits) {
         setFruits(state.fruits);
+      }
+
+      // Update obstacles
+      if (state.obstacles) {
+        setObstacles(state.obstacles);
       }
     },
     [currentPlayerId, addState, isMultiplayer]
@@ -651,6 +671,24 @@ const Game: React.FC<GameProps> = ({
             overflow: "hidden",
           }}
         >
+          {obstacles.map((obstacle, index) => (
+            <div
+              key={`obstacle-${obstacle.x}-${obstacle.y}-${index}`}
+              className="game-cell obstacle-cell"
+              style={{
+                width: `${responsiveSize.cellSize}px`,
+                height: `${responsiveSize.cellSize}px`,
+                position: "absolute",
+                left: obstacle.x * responsiveSize.cellSize,
+                top: obstacle.y * responsiveSize.cellSize,
+                backgroundColor: "#333",
+                border: "2px solid #ff3333",
+                borderRadius: "4px",
+                zIndex: 2,
+                opacity: 1,
+              }}
+            />
+          ))}
           {gridCells}
         </div>
       </div>

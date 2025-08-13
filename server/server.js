@@ -37,7 +37,7 @@ app.use(express.json());
 // =============================================
 
 class GameRoom {
-  constructor(roomCode, gameMode) {
+  constructor(roomCode, gameMode, options = {}) {
     this.roomCode = roomCode;
     this.gameMode = gameMode;
     this.players = new Map();
@@ -45,8 +45,8 @@ class GameRoom {
     this.obstacles = [];
     this.gridWidth = 50;
     this.gridHeight = 30;
-    this.maxFruits = gameMode === "hard" ? 12 : 8;
-    this.minFruits = gameMode === "hard" ? 6 : 4;
+    this.maxFruits = gameMode === "hard" ? 8 : 12;
+    this.minFruits = gameMode === "hard" ? 6 : 8;
     this.gameLoopInterval = null;
     this.stateSequence = 0;
     this.lastTickTime = Date.now();
@@ -57,6 +57,10 @@ class GameRoom {
     this.initialMoveInterval = gameMode === "hard" ? 9 : 12; // ticks between moves
     this.minMoveInterval = 5; // fastest speed (5 ticks = 83.3ms)
     this.intervalDecreasePerScore = 1; // decrease interval every 5 points
+
+    this.respawnMode = !!options.respawnMode; // active respawn mode
+    this.obstaclesEnabled = !!options.obstaclesEnabled; // enable obstacles
+    this.gameTimer = null; // Timer for respawn mode
   }
 
   addPlayer(socketId, playerData) {
@@ -113,13 +117,20 @@ class GameRoom {
 
   start() {
     if (this.isRunning) return;
-    if (this.gameMode === "hard") this.generateObstacles();
+    if (this.obstaclesEnabled) this.generateObstacles();
     this.isRunning = true;
 
     this.spawnInitialFruits();
     this.lastTickTime = Date.now();
     this.gameStartTime = Date.now();
     this.gameLoopInterval = setInterval(() => this.gameTick(), TICK_INTERVAL);
+
+    if (this.respawnMode) {
+      this.gameTimer = setTimeout(
+        () => this.handleGameEnd(this.getWinner()),
+        2 * 60 * 1000 // 2 minutes respawn mode
+      );
+    }
   }
 
   stop() {
@@ -127,6 +138,10 @@ class GameRoom {
     if (this.gameLoopInterval) {
       clearInterval(this.gameLoopInterval);
       this.gameLoopInterval = null;
+    }
+    if (this.respawnMode) {
+      clearTimeout(this.gameTimer);
+      this.gameTimer = null;
     }
   }
 
@@ -140,8 +155,15 @@ class GameRoom {
     const alivePlayers = Array.from(this.players.values()).filter(
       (p) => p.isAlive
     );
-    if (alivePlayers.length <= 1) {
-      this.handleGameEnd(alivePlayers[0]);
+
+    if (!this.respawnMode) {
+      if (alivePlayers.length <= 1) {
+        this.handleGameEnd(alivePlayers[0]);
+      } else {
+        if (alivePlayers.length === 0) {
+          this.handleGameEnd(null);
+        }
+      }
     }
 
     // Broadcast state to all clients - FIX: Complete the method call
@@ -235,7 +257,7 @@ class GameRoom {
         this.obstacles.some((obs) => obs.x === head.x && obs.y === head.y)
       ) {
         //this.killPlayer(player);
-        this.respawnPlayer(player);
+        this.killPlayer(player);
         continue;
       }
 
@@ -424,13 +446,19 @@ class GameRoom {
   killPlayer(player) {
     player.isAlive = false;
 
+    if (this.respawnMode) {
+      setTimeout(() => {
+        this._respawnPlayer(player);
+      }, 1000); // 1 sec delay before respawn
+    }
+
     io.to(this.roomCode).emit("player:died", {
       playerId: player.id,
       finalScore: player.score,
     });
   }
 
-  respawnPlayer(player) {
+  _respawnPlayer(player) {
     player.score = Math.max(0, player.score - 5);
 
     const edges = [
@@ -510,7 +538,7 @@ class GameRoom {
   }
 
   generateObstacles() {
-    const maxObstacles = Math.floor(this.gridWidth * this.gridHeight * 0.1);
+    const maxObstacles = Math.floor(this.gridWidth * this.gridHeight * 0.01);
     const occupied = new Set();
 
     const startPos = [
@@ -795,7 +823,7 @@ io.on("connection", (socket) => {
 
   // Handle game start
   socket.on("game:start", (data) => {
-    const { roomCode, gameMode } = data;
+    const { roomCode, gameMode, obstaclesEnabled, respawnMode } = data;
 
     if (!rooms.has(roomCode)) {
       socket.emit("error", "Room not found");
@@ -803,7 +831,10 @@ io.on("connection", (socket) => {
     }
 
     // Create new game room
-    const gameRoom = new GameRoom(roomCode, gameMode);
+    const gameRoom = new GameRoom(roomCode, gameMode, {
+      obstaclesEnabled,
+      respawnMode,
+    });
     gameRooms.set(roomCode, gameRoom);
 
     // Add all players to game
@@ -825,9 +856,12 @@ io.on("connection", (socket) => {
       hostId: socket.userData.id,
       gridWidth: gameRoom.gridWidth,
       gridHeight: gameRoom.gridHeight,
+      respawnMode: gameRoom.respawnMode,
+      obstaclesEnabled: gameRoom.obstaclesEnabled,
       initialState: {
         players: Array.from(gameRoom.players.values()),
         fruits: gameRoom.fruits,
+        obstacles: gameRoom.obstacles,
       },
     });
 
@@ -856,9 +890,12 @@ io.on("connection", (socket) => {
       hostId: hostId,
       gridWidth: gameRoom.gridWidth,
       gridHeight: gameRoom.gridHeight,
+      respawnMode: gameRoom.respawnMode,
+      obstaclesEnabled: gameRoom.obstaclesEnabled,
       initialState: {
         players: Array.from(gameRoom.players.values()),
         fruits: gameRoom.fruits,
+        obstacles: gameRoom.obstacles,
       },
     });
 
