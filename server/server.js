@@ -127,7 +127,7 @@ class GameRoom {
 
     if (this.respawnMode) {
       this.gameTimer = setTimeout(
-        () => this.handleGameEnd(this.getWinner()),
+        () => this.handleGameEnd(null),
         2 * 60 * 1000 // 2 minutes respawn mode
       );
     }
