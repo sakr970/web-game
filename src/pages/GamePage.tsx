@@ -231,6 +231,7 @@ const GamePage: React.FC = () => {
           </button>
         </div>
       </div>
+      {/* Game Container */}
       <div className="game-container">
         <Game
           // Spread GameGrid props

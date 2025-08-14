@@ -652,17 +652,15 @@ const Game: React.FC<GameProps> = ({
     <div className="game-wrapper">
       <div className="game-info">
         <div className="game-info-header">
-          <h3>Snake Battle - {environment.gameMode.toUpperCase()} Mode</h3>
+          <span>Snake Battle - {environment.gameMode.toUpperCase()} Mode</span>
+          {gameEndTime && timeLeft !== null && timeLeft > 0 && (
+            <span className="game-timer">
+              Time Left: {Math.floor(timeLeft / 60000)}:
+              {String(Math.floor((timeLeft % 60000) / 1000)).padStart(2, "0")}
+            </span>
+          )}
         </div>
-        {gameEndTime && timeLeft !== null && timeLeft > 0 && (
-          <div
-            className="game-timer"
-            style={{ position: "absolute", top: 10, right: 20, zIndex: 10 }}
-          >
-            Time Left: {Math.floor(timeLeft / 60000)}:
-            {String(Math.floor((timeLeft % 60000) / 1000)).padStart(2, "0")}
-          </div>
-        )}
+
         <div className="players-status">
           {players.map((player) => (
             <div
@@ -684,14 +682,14 @@ const Game: React.FC<GameProps> = ({
         <div
           className="game-grid"
           style={{
-            display: "grid",
-            position: "relative",
             width: gridWidth * responsiveSize.cellSize,
             height: gridHeight * responsiveSize.cellSize,
+            position: "relative",
             backgroundColor: "#111",
             border: "2px solid #333",
             borderRadius: "8px",
-            overflow: "hidden",
+            //display: "grid",
+            //overflow: "hidden",
           }}
         >
           {obstacles.map((obstacle, index) => (

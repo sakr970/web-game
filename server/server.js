@@ -540,7 +540,7 @@ class GameRoom {
   }
 
   generateObstacles() {
-    const maxObstacles = Math.floor(this.gridWidth * this.gridHeight * 0.01);
+    const maxObstacles = Math.floor(this.gridWidth * this.gridHeight * 0.05); // 5% of grid cells
     const occupied = new Set();
 
     const startPos = [

@@ -14,20 +14,17 @@ export function useResponsiveGrid(
   // Calculate responsive grid size based on viewport
   useEffect(() => {
     const calculateResponsiveSize = () => {
-      const viewportWidth = window.innerWidth;
-      const viewportHeight = window.innerHeight;
-
       // Reserve space for UI elements (header, padding, etc.)
-      const availableWidth = viewportWidth * 0.95;
-      const availableHeight = viewportHeight * 0.8; // Leave space for game info
+      const availableWidth = window.innerWidth * 0.95;
+      const availableHeight = window.innerHeight * 0.8; // Leave space for game info
 
       // Calculate optimal cell size that fits both dimensions
-      const maxCellWidth = Math.floor(availableWidth / gridWidth);
-      const maxCellHeight = Math.floor(availableHeight / gridHeight);
-      const optimalCellSize = Math.min(maxCellWidth, maxCellHeight, 20); // Max 20px
+      const CellWidth = Math.floor(availableWidth / gridWidth);
+      const CellHeight = Math.floor(availableHeight / gridHeight);
+      const CellSize = Math.max(8, Math.min(CellWidth, CellHeight));
 
       setResponsiveSize({
-        cellSize: Math.max(optimalCellSize, 8), // Min 8px
+        cellSize: CellSize,
         actualGridWidth: gridWidth,
         actualGridHeight: gridHeight,
       });
