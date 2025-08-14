@@ -61,6 +61,7 @@ class GameRoom {
     this.respawnMode = !!options.respawnMode; // active respawn mode
     this.obstaclesEnabled = !!options.obstaclesEnabled; // enable obstacles
     this.gameTimer = null; // Timer for respawn mode
+    this.gameEndTime = null;
   }
 
   addPlayer(socketId, playerData) {
@@ -126,8 +127,9 @@ class GameRoom {
     this.gameLoopInterval = setInterval(() => this.gameTick(), TICK_INTERVAL);
 
     if (this.respawnMode) {
+      this.gameEndTime = Date.now() + 2 * 60 * 1000; // 2 minutes respawn mode
       this.gameTimer = setTimeout(
-        () => this.handleGameEnd(null),
+        () => this.handleGameEnd(this.getWinnerByScore()),
         2 * 60 * 1000 // 2 minutes respawn mode
       );
     }
@@ -698,6 +700,7 @@ class GameRoom {
       fruits: this.fruits,
       timestamp: Date.now(),
       sequence: this.stateSequence++,
+      gameEndTime: this.gameEndTime,
     };
 
     io.to(this.roomCode).emit("game:state", gameState);
@@ -724,6 +727,18 @@ class GameRoom {
       scores: finalScores,
       finalPlayers: Array.from(this.players.values()),
     });
+  }
+
+  getWinnerByScore() {
+    let winner = null;
+    let maxScore = 0;
+    for (const player of this.players.values()) {
+      if (player.score > maxScore) {
+        maxScore = player.score;
+        winner = player;
+      }
+    }
+    return winner;
   }
 
   handlePlayerInput(playerId, input) {
@@ -858,6 +873,7 @@ io.on("connection", (socket) => {
       gridHeight: gameRoom.gridHeight,
       respawnMode: gameRoom.respawnMode,
       obstaclesEnabled: gameRoom.obstaclesEnabled,
+      gameEndTime: gameRoom.gameEndTime,
       initialState: {
         players: Array.from(gameRoom.players.values()),
         fruits: gameRoom.fruits,
@@ -892,6 +908,7 @@ io.on("connection", (socket) => {
       gridHeight: gameRoom.gridHeight,
       respawnMode: gameRoom.respawnMode,
       obstaclesEnabled: gameRoom.obstaclesEnabled,
+      gameEndTime: gameRoom.gameEndTime,
       initialState: {
         players: Array.from(gameRoom.players.values()),
         fruits: gameRoom.fruits,

@@ -51,6 +51,7 @@ export type GameState = {
   isGameOver: boolean;
   gameStartTime: number;
   environment: GameEnviroment;
+  gameEndTime: number | null;
   winner?: Player;
 };
 

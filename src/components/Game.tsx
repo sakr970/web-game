@@ -44,12 +44,17 @@ const Game: React.FC<GameProps> = ({
   isMultiplayer = false,
   onReturnToLobby,
   onQuit,
+  gameEndTime,
 }) => {
   // Game state
   const [players, setPlayers] = useState(initialPlayers);
   const [fruits, setFruits] = useState(initialFruits);
   const [obstacles, setObstacles] = useState<Obstacles[]>(
     environment.obstacles || []
+  );
+
+  const [timeLeft, setTimeLeft] = useState<number | null>(
+    typeof gameEndTime === "number" ? gameEndTime - Date.now() : null
   );
   const [gameEnded, setGameEnded] = useState(false);
   const [winner, setWinner] = useState<string | null>(null);
@@ -185,6 +190,15 @@ const Game: React.FC<GameProps> = ({
     onPlayerDied: handlePlayerDied,
     onGameEnded: handleGameEnded,
   });
+
+  useEffect(() => {
+    if (!gameEndTime) return;
+    const interval = setInterval(() => {
+      const left = gameEndTime - Date.now();
+      setTimeLeft(left > 0 ? left : 0);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [gameEndTime]);
 
   // ============================================
   // Initialize fruits for single player
@@ -640,6 +654,15 @@ const Game: React.FC<GameProps> = ({
         <div className="game-info-header">
           <h3>Snake Battle - {environment.gameMode.toUpperCase()} Mode</h3>
         </div>
+        {gameEndTime && timeLeft !== null && timeLeft > 0 && (
+          <div
+            className="game-timer"
+            style={{ position: "absolute", top: 10, right: 20, zIndex: 10 }}
+          >
+            Time Left: {Math.floor(timeLeft / 60000)}:
+            {String(Math.floor((timeLeft % 60000) / 1000)).padStart(2, "0")}
+          </div>
+        )}
         <div className="players-status">
           {players.map((player) => (
             <div

@@ -40,6 +40,7 @@ const GamePage: React.FC = () => {
       gridWidth: number;
       gridHeight: number;
       gameMode: string;
+      gameEndTime: number;
       initialState?: {
         players: Player[];
         fruits: Fruit[];
@@ -68,6 +69,7 @@ const GamePage: React.FC = () => {
           isGameOver: false,
           gameStartTime: Date.now(),
           environment,
+          gameEndTime: data.gameEndTime || null,
         });
 
         setIsLoading(false);
@@ -180,6 +182,7 @@ const GamePage: React.FC = () => {
       isGameOver: false,
       gameStartTime: Date.now(),
       environment,
+      gameEndTime: null,
     });
 
     setIsLoading(false);
@@ -240,6 +243,7 @@ const GamePage: React.FC = () => {
           isGameOver={gameState.isGameOver}
           gameStartTime={gameState.gameStartTime}
           environment={gameState.environment}
+          gameEndTime={gameState.gameEndTime}
           // Additional props
           roomCode={lobbyData.roomCode}
           isMultiplayer={isMultiplayer}
