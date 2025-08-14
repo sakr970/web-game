@@ -62,6 +62,10 @@ class GameRoom {
     this.obstaclesEnabled = !!options.obstaclesEnabled; // enable obstacles
     this.gameTimer = null; // Timer for respawn mode
     this.gameEndTime = null;
+
+    // countdown
+    this.countdown = 0;
+    this.isCountdownActive = false;
   }
 
   addPlayer(socketId, playerData) {
@@ -119,20 +123,40 @@ class GameRoom {
   start() {
     if (this.isRunning) return;
     if (this.obstaclesEnabled) this.generateObstacles();
-    this.isRunning = true;
-
     this.spawnInitialFruits();
-    this.lastTickTime = Date.now();
-    this.gameStartTime = Date.now();
-    this.gameLoopInterval = setInterval(() => this.gameTick(), TICK_INTERVAL);
 
-    if (this.respawnMode) {
-      this.gameEndTime = Date.now() + 2 * 60 * 1000; // 2 minutes respawn mode
-      this.gameTimer = setTimeout(
-        () => this.handleGameEnd(this.getWinnerByScore()),
-        2 * 60 * 1000 // 2 minutes respawn mode
-      );
-    }
+    this.countdown = 3;
+    this.isCountdownActive = true;
+    io.to(this.roomCode).emit("game:countdown", { countdown: this.countdown });
+    const countdownInterval = setInterval(() => {
+      this.countdown--;
+      if (this.countdown > 0) {
+        io.to(this.roomCode).emit("game:countdown", {
+          countdown: this.countdown,
+        });
+      } else {
+        clearInterval(countdownInterval);
+        this.isCountdownActive = false;
+        io.to(this.roomCode).emit("game:countdown", { countdown: 0 });
+
+        // Start the game
+        this.isRunning = true;
+        this.lastTickTime = Date.now();
+        this.gameStartTime = Date.now();
+        this.gameLoopInterval = setInterval(
+          () => this.gameTick(),
+          TICK_INTERVAL
+        );
+
+        if (this.respawnMode) {
+          this.gameEndTime = Date.now() + 2 * 60 * 1000; // 2 minutes respawn mode
+          this.gameTimer = setTimeout(
+            () => this.handleGameEnd(this.getWinnerByScore()),
+            2 * 60 * 1000 // 2 minutes respawn mode
+          );
+        }
+      }
+    }, 1000);
   }
 
   stop() {
@@ -148,6 +172,7 @@ class GameRoom {
   }
 
   gameTick() {
+    if (this.isCountdownActive) return; // Skip ticks during countdown
     const currentTime = Date.now();
 
     // Update game state
@@ -540,7 +565,7 @@ class GameRoom {
   }
 
   generateObstacles() {
-    const maxObstacles = Math.floor(this.gridWidth * this.gridHeight * 0.05); // 5% of grid cells
+    const maxObstacles = Math.floor(this.gridWidth * this.gridHeight * 0.03); // 3% of grid cells
     const occupied = new Set();
 
     const startPos = [
@@ -742,6 +767,7 @@ class GameRoom {
   }
 
   handlePlayerInput(playerId, input) {
+    if (this.isCountdownActive) return; // Ignore inputs during countdown
     const player = this.players.get(playerId);
     if (!player || !player.isAlive) return;
 

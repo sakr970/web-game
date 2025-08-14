@@ -31,6 +31,7 @@ interface GameProps extends GameGrid, GameState {
   isMultiplayer?: boolean;
   onReturnToLobby?: () => void;
   onQuit?: () => void;
+  inputLocked?: boolean;
 }
 
 const Game: React.FC<GameProps> = ({
@@ -45,6 +46,7 @@ const Game: React.FC<GameProps> = ({
   onReturnToLobby,
   onQuit,
   gameEndTime,
+  inputLocked = false,
 }) => {
   // Game state
   const [players, setPlayers] = useState(initialPlayers);
@@ -322,6 +324,7 @@ const Game: React.FC<GameProps> = ({
 
   const handleDirectionChange = useCallback(
     (newDirection: string) => {
+      if (inputLocked) return; // Prevent input if locked
       const player = localPlayerRef.current;
       if (!player || !player.isAlive || gameEnded) return;
 
@@ -351,7 +354,7 @@ const Game: React.FC<GameProps> = ({
         );
       }
     },
-    [isMultiplayer, sendInput, currentPlayerId, gameEnded]
+    [isMultiplayer, sendInput, currentPlayerId, gameEnded, inputLocked]
   );
 
   // Keyboard controls

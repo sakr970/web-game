@@ -32,8 +32,23 @@ const GamePage: React.FC = () => {
     currentPlayerId?: string;
   }>({});
 
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const [inputLocked, setInputLocked] = useState(true);
+
   useEffect(() => {
     if (!socket) return;
+
+    // Handle countdown updates
+    const handleCountdown = (data: { countdown: number }) => {
+      setCountdown(data.countdown);
+      setInputLocked(true);
+      if (data.countdown === 0) {
+        setTimeout(() => {
+          setCountdown(null);
+          setInputLocked(false);
+        }, 800);
+      }
+    };
 
     // Handle game started event (from server)
     const handleGameStarted = (data: {
@@ -98,10 +113,12 @@ const GamePage: React.FC = () => {
 
     socket.on("game:started", handleGameStarted);
     socket.on("game:returnToLobby", handleServerReturnToLobby);
+    socket.on("game:countdown", handleCountdown);
 
     return () => {
       socket.off("game:started", handleGameStarted);
       socket.off("game:returnToLobby", handleServerReturnToLobby);
+      socket.off("game:countdown", handleCountdown);
     };
   }, [socket, navigate, gameState, lobbyData]);
 
@@ -233,6 +250,13 @@ const GamePage: React.FC = () => {
       </div>
       {/* Game Container */}
       <div className="game-container">
+        {countdown !== null && (
+          <div className="game-countdown-overlay">
+            <span className={`countdown-number${countdown === 0 ? " go" : ""}`}>
+              {countdown === 0 ? "GO!" : countdown}
+            </span>
+          </div>
+        )}
         <Game
           // Spread GameGrid props
           cellSize={gridProps.cellSize}
@@ -250,6 +274,7 @@ const GamePage: React.FC = () => {
           isMultiplayer={isMultiplayer}
           onReturnToLobby={handleReturnToLobbyClick}
           onQuit={handleQuit}
+          inputLocked={inputLocked}
         />
       </div>
     </div>
