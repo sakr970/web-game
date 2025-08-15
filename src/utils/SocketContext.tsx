@@ -18,11 +18,15 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     const [reconnectTrigger, setReconnectTrigger] = useState(0);
 
     useEffect(() => {
-        const newSocket = io("http://localhost:5000", {
+        // Use relative URL in development to leverage Vite proxy
+        const socketUrl = import.meta.env.DEV ? "/" : "http://localhost:5000";
+        
+        const newSocket = io(socketUrl, {
             forceNew: true,
-            transports: ['websocket'], // Force WebSocket for lowest latency
+            transports: ['websocket'],
             timeout: 5000,
-            upgrade: false // Skip polling, go straight to WebSocket
+            upgrade: false,
+            path: '/socket.io/'
         });
 
         newSocket.on('connect', () => {
