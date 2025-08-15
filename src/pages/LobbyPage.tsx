@@ -28,7 +28,13 @@ function LobbyPage() {
 
     const location = useLocation();
     const roomJoined = useRef(false);
-    const lastProcessedState = useRef(null);
+    const lastProcessedState = useRef<{
+        players?: LobbyPlayer[],
+        roomCode?: string,
+        hostId?: string,
+        gameMode?: "easy" | "hard",
+        currentPlayerId?: string
+    } | null>(null);
     const {socket} = useSocket();
 
     // Ref to keep track of players array

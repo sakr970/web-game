@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import PauseMenu from "./PauseMenu";
 
 interface OverlayProps {
@@ -8,44 +8,46 @@ interface OverlayProps {
 
 const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores }) => {
   const [paused, setPaused] = useState(false);
-  const [timeLeft, setTimeLeft] = useState<number>(
-    parseInt(localStorage.getItem("gameLength") || "300", 10)
-  );
-
-  const timerRef = useRef<number | null>(null);
-
+  
   const togglePause = () => setPaused((prev) => !prev);
 
-  const currentPlayerScore =
-    scores.find((p) => p.id === currentPlayerId)?.score ?? 0;
+  // Memoize score to prevent unnecessary re-renders
+  const currentPlayerScore = useMemo(() => 
+    scores.find((p) => p.id === currentPlayerId)?.score ?? 0,
+    [scores, currentPlayerId]
+  );
 
-  // Timer logic
+  // Direct DOM manipulation timer - no React state updates
+  const startTimeRef = useRef<number>(Date.now());
+  const animationFrameRef = useRef<number | undefined>(undefined);
+  const timerElementRef = useRef<HTMLDivElement>(null);
+  const initialTime = parseInt(localStorage.getItem("gameLength") || "300", 10);
+  
   useEffect(() => {
-    if (!paused && timeLeft > 0 && timerRef.current === null) {
-      timerRef.current = window.setInterval(() => {
-        setTimeLeft((prev) => {
-          if (prev <= 1) {
-            clearInterval(timerRef.current!);
-            timerRef.current = null;
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    }
-
-    if (paused && timerRef.current !== null) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
+    if (!paused) {
+      const updateTimer = () => {
+        const elapsed = Math.floor((Date.now() - startTimeRef.current) / 1000);
+        const timeLeft = Math.max(0, initialTime - elapsed);
+        
+        // Direct DOM update - bypasses React entirely
+        if (timerElementRef.current) {
+          timerElementRef.current.textContent = `Time: ${timeLeft}s`;
+        }
+        
+        if (timeLeft > 0) {
+          animationFrameRef.current = requestAnimationFrame(updateTimer);
+        }
+      };
+      
+      animationFrameRef.current = requestAnimationFrame(updateTimer);
     }
 
     return () => {
-      if (timerRef.current !== null) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
+      if (animationFrameRef.current !== undefined) {
+        cancelAnimationFrame(animationFrameRef.current);
       }
     };
-  }, [paused, timeLeft]);
+  }, [paused, initialTime]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -61,7 +63,7 @@ const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores }) => {
 
   return (
     <div className="overlay gridColumn">
-      <div className="flexCenter">Time: {timeLeft}s</div>
+      <div className="flexCenter" ref={timerElementRef}>Time: {initialTime}s</div>
       <div className="flexCenter">Points: {currentPlayerScore}</div>
       <button className="navButtonGrey" onClick={togglePause}>
         | |

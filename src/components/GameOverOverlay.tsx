@@ -55,7 +55,12 @@ const GameOverOverlay: React.FC<GameOverOverlayProps> = ({
 
                 {winner && (
                     <div className="winner-announcement">
-                        <h2>🏆 Winner: {winner} 🏆</h2>
+                        <div className="winner-trophy">🏆</div>
+                        <div className="winner-text">
+                            <div className="winner-label">Winner</div>
+                            <div className="winner-name">{winner}</div>
+                        </div>
+                        <div className="winner-trophy">🏆</div>
                     </div>
                 )}
 

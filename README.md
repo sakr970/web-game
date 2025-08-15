@@ -11,6 +11,8 @@ A high-performance, real-time multiplayer Snake game built with React, TypeScrip
 - **Smooth Interpolation**: Visual smoothing for multiplayer gameplay with minimal lag
 - **WebSocket Optimization**: Direct WebSocket transport for lowest latency
 - **Synchronized Movement System**: Tick-based movement with all players moving at server tick boundaries
+- **High-Performance Rendering**: Optimized React components with memoization and efficient DOM updates
+- **Memory-Optimized**: Shallow copying and cleanup routines to prevent memory leaks
 - **Responsive Design**: Adapts to different screen sizes
 
 ## 🚀 Quick Start
@@ -53,13 +55,14 @@ src/
 │   ├── Snake.tsx       # Snake rendering logic
 │   └── GameOverOverlay.tsx
 ├── hooks/              # Custom React hooks for game logic
-│   ├── useGameLoop.ts     # Core game tick management
-│   ├── useMultiplayer.ts  # Client-server communication
+│   ├── useGameLoop.ts     # Core game tick management with per-player timing
+│   ├── useMultiplayer.ts  # Client-server communication and prediction
 │   ├── useGameState.ts    # Game state management
-│   ├── useSnakeMovement.ts # Snake movement & collisions
+│   ├── useSnakeMovement.ts # Snake movement & collision detection
 │   ├── useFruitSpawner.ts  # Fruit spawning logic
-│   ├── useGameRenderer.ts  # Canvas rendering
-│   └── useInterpolation.ts # Smooth visual interpolation
+│   ├── useGameRenderer.ts  # Optimized DOM rendering with cell tracking
+│   ├── useInterpolation.ts # Smooth visual interpolation with cleanup
+│   └── useResponsiveGrid.ts # Dynamic grid sizing
 ├── pages/              # Route-based page components
 ├── utils/              # Utilities and context providers
 ├── types.ts            # TypeScript type definitions
@@ -70,10 +73,10 @@ src/
 
 ```
 server/
-├── server.js           # Main server entry point
-├── GameRoom.js         # Individual game session management
-├── Game.js             # Core game logic and physics
-└── utils/              # Server utilities
+└── server.js           # Main server with integrated GameRoom class
+                        # - Individual game session management
+                        # - Core game logic and physics
+                        # - Socket.io event handling
 ```
 
 ## 🌐 Multiplayer Networking Architecture
@@ -338,6 +341,14 @@ socket.on("player:input", (data) => {
 4. **Score Calculation**: Update scores and speed multipliers
 5. **State Broadcasting**: Send updates to all clients
 
+### Performance Optimizations
+- **Memoized Components**: React.memo prevents unnecessary re-renders
+- **Optimized Grid Rendering**: Memoized cell creation and style objects
+- **Efficient State Updates**: Shallow copying instead of deep cloning
+- **Cell Tracking System**: Differential rendering for smooth performance
+- **Memory Management**: Periodic cleanup of interpolation buffers
+- **RAF-based Timers**: Browser-optimized timing instead of setInterval
+
 ### Collision Detection
 - **Snake Self-Collision**: Check if head hits body segments
 - **Snake Wall-Collision**: Boundary checking with configurable walls
@@ -374,7 +385,7 @@ export const NETWORK_CONFIG = {
   SERVER_URL: 'http://localhost:5000',
   RECONNECT_ATTEMPTS: 5,
   RECONNECT_DELAY: 1000,
-  PING_INTERVAL: 1000,
-  INTERPOLATION_DELAY: 20           // ms behind server for minimal lag
+  PING_INTERVAL: 25000,             // Socket.io ping interval
+  INTERPOLATION_DELAY: 100          // ms behind server for smooth interpolation
 };
 ```

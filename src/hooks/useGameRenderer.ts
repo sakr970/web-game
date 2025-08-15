@@ -28,14 +28,20 @@ export function useGameRenderer(
     );
   }, [responsiveSize.actualGridWidth, responsiveSize.actualGridHeight]);
 
-  // Pre-computed fruit lookup map for performance
+  // Efficient fruit lookup using Map for O(1) access
   const fruitLookupRef = useRef<Map<string, Fruit>>(new Map());
+  const fruitPositionsRef = useRef<Set<string>>(new Set());
   
   useEffect(() => {
+    // Clear previous lookup
     fruitLookupRef.current.clear();
+    fruitPositionsRef.current.clear();
+    
+    // Build new lookup map
     fruits.forEach(fruit => {
       const key = `${Math.round(fruit.position.x)},${Math.round(fruit.position.y)}`;
       fruitLookupRef.current.set(key, fruit);
+      fruitPositionsRef.current.add(key);
     });
   }, [fruits]);
 
@@ -46,51 +52,50 @@ export function useGameRenderer(
 
         if (!domCell) return;
 
-        // Check if there's a fruit at this position (optimized lookup)
+        // O(1) fruit lookup using pre-computed Map
         const x = index % responsiveSize.actualGridWidth;
         const y = Math.floor(index / responsiveSize.actualGridWidth);
-        const fruit = fruitLookupRef.current.get(`${x},${y}`);
+        const positionKey = `${x},${y}`;
+        const fruit = fruitLookupRef.current.get(positionKey);
 
+        // Clear all existing classes for clean state
+        domCell.className = 'game-cell-optimized';
+        
+        // Reset all styles including transforms and border-radius to prevent flickering
+        domCell.style.setProperty('--snake-color', 'transparent');
+        domCell.style.setProperty('--fruit-color', 'transparent');
+        domCell.style.background = 'transparent';
+        domCell.style.borderRadius = '0';
+        domCell.style.transform = 'none';
+        domCell.style.boxShadow = 'none';
+        domCell.style.opacity = '1';
+        domCell.style.zIndex = '0';
+        
         if (fruit) {
-          // Fruit rendering (simplified for performance)
-          domCell.style.backgroundColor = fruit.type === "bonus" ? "#FFD700" : "#FF4444";
-          domCell.style.borderRadius = "50%";
-          domCell.style.transform = "scale(1)";
-          domCell.style.opacity = "1";
-          domCell.style.boxShadow = fruit.type === "bonus" ? "0 0 5px #FFD700" : "none";
-          domCell.style.zIndex = "1";
-          domCell.style.transition = "none";
-          domCell.style.animation = "none";
-        } else if (cell) {
-          // Snake segment rendering (simplified)
-          domCell.style.backgroundColor = cell.color;
-          domCell.style.borderRadius = cell.type === "head" ? "40%" : "10%";
-          domCell.style.animation = "none";
-          domCell.style.transition = "none";
-          
-          if (cell.type === "head") {
-            // Head styling (simplified - no gradients for performance)
-            domCell.style.transform = "scale(1.15)";
-            domCell.style.boxShadow = `0 0 4px ${cell.color}`;
-            domCell.style.zIndex = "2";
-            domCell.style.opacity = "1";
+          // Direct inline styling for fruits to prevent flickering
+          if (fruit.type === "bonus") {
+            domCell.style.background = '#FFD700';
+            domCell.style.borderRadius = '50%';
+            domCell.style.transform = 'scale(1.1)';
+            domCell.style.boxShadow = '0 0 10px rgba(255, 215, 0, 0.5)';
           } else {
-            // Body styling (simplified - no fade calculations)
-            domCell.style.transform = "scale(1)";
-            domCell.style.boxShadow = "none";
-            domCell.style.zIndex = "1";
-            domCell.style.opacity = "0.8";
+            domCell.style.background = '#FF4444';
+            domCell.style.borderRadius = '50%';
+            domCell.style.transform = 'scale(0.9)';
           }
-        } else {
-          // Empty cell (optimized)
-          domCell.style.backgroundColor = "transparent";
-          domCell.style.borderRadius = "0";
-          domCell.style.transform = "scale(1)";
-          domCell.style.boxShadow = "none";
-          domCell.style.animation = "none";
-          domCell.style.zIndex = "0";
-          domCell.style.opacity = "0";
-          domCell.style.transition = "none";
+          domCell.style.zIndex = '1';
+        } else if (cell) {
+          // Direct inline styling for snakes to prevent flickering
+          domCell.style.background = cell.color;
+          if (cell.type === "head") {
+            domCell.style.borderRadius = '40%';
+            domCell.style.transform = 'scale(1.15)';
+            domCell.style.zIndex = '3';
+          } else {
+            domCell.style.borderRadius = '20%';
+            domCell.style.opacity = '0.9';
+            domCell.style.zIndex = '2';
+          }
         }
       },
       [responsiveSize.actualGridWidth]
@@ -137,28 +142,47 @@ export function useGameRenderer(
       [coordinateToIndex]
   );
 
+  // Pre-allocated cell array to avoid DOM creation during gameplay
   const registerCell = useCallback(
       (index: number, element: HTMLDivElement | null) => {
         if (element) {
           cellsRef.current[index] = element;
 
-          // Add base styles for smooth rendering
-          element.style.willChange = "transform, opacity, background-color";
-          element.style.backfaceVisibility = "hidden";
-          element.style.perspective = "1000px";
+          // GPU acceleration and performance optimizations via CSS
+          element.className = 'game-cell-optimized';
+          
+          // Set up CSS custom properties for dynamic styling
+          element.style.setProperty('--snake-color', 'transparent');
+          element.style.setProperty('--fruit-color', 'transparent');
         }
       },
       []
   );
 
-  // Batch update cells for performance
+  // Batch DOM updates with requestAnimationFrame for 60 FPS rendering
+  const pendingUpdatesRef = useRef<Set<number>>(new Set());
+  const updateScheduledRef = useRef(false);
+  
+  const scheduleUpdate = useCallback(() => {
+    if (updateScheduledRef.current) return;
+    
+    updateScheduledRef.current = true;
+    requestAnimationFrame(() => {
+      const indices = Array.from(pendingUpdatesRef.current);
+      pendingUpdatesRef.current.clear();
+      updateScheduledRef.current = false;
+      
+      // Batch all DOM updates in a single frame
+      indices.forEach(index => updateCellDOM(index));
+    });
+  }, [updateCellDOM]);
+  
   const batchUpdateCells = useCallback(
       (indices: number[]) => {
-        requestAnimationFrame(() => {
-          indices.forEach(index => updateCellDOM(index));
-        });
+        indices.forEach(index => pendingUpdatesRef.current.add(index));
+        scheduleUpdate();
       },
-      [updateCellDOM]
+      [scheduleUpdate]
   );
 
   // Clear all cells efficiently
@@ -176,6 +200,15 @@ export function useGameRenderer(
     }
   }, [responsiveSize.actualGridWidth, responsiveSize.actualGridHeight]);
 
+  // Efficient fruit checking method
+  const isFruitAt = useCallback((x: number, y: number): boolean => {
+    return fruitPositionsRef.current.has(`${x},${y}`);
+  }, []);
+  
+  const getFruitAt = useCallback((x: number, y: number): Fruit | null => {
+    return fruitLookupRef.current.get(`${x},${y}`) || null;
+  }, []);
+
   return {
     updateCellDOM,
     addCellAt,
@@ -183,6 +216,8 @@ export function useGameRenderer(
     registerCell,
     batchUpdateCells,
     clearAllCells,
+    isFruitAt,
+    getFruitAt,
     tracker: trackerRef.current,
     cellsRef,
   };
