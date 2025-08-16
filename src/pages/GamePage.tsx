@@ -34,7 +34,6 @@ const GamePage: React.FC = () => {
             if (data.countdown === 0) {
                 setTimeout(() => {
                     setCountdown(null);
-                    setInputLocked(false);
                 }, 800);
             }
         };
@@ -52,7 +51,7 @@ const GamePage: React.FC = () => {
             };
         }) => {
             console.log("Game initialization from server:", data);
-
+            setInputLocked(false);
             const environment: GameEnviroment = {
                 grid: {
                     gridWidth: data.gridWidth || 50,

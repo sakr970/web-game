@@ -47,6 +47,7 @@ interface GameEndedData {
 interface PlayerRespawnedData {
   playerId: string;
   position: { x: number; y: number };
+  direction: "up" | "down" | "left" | "right";
   score: number;
   length: number;
 }

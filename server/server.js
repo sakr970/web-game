@@ -116,7 +116,7 @@ class GameRoom {
     }
 
     start() {
-        if (this.isRunning) return;
+        if (this.isRunning || this.isCountdownActive) return;
         if (this.obstaclesEnabled) this.generateObstacles();
         this.spawnInitialFruits();
 
@@ -176,7 +176,8 @@ class GameRoom {
 
         // Check for game over
         const alivePlayers = Array.from(this.players.values()).filter(p => p.isAlive);
-        if (alivePlayers.length <= 1) {
+        // In respawn mode, do NOT end the game when only 1 player is alive
+        if (!this.respawnMode && alivePlayers.length <= 1) {
             this.handleGameEnd(alivePlayers[0]);
         } else {
         if (alivePlayers.length === 0) this.handleGameEnd(null);
@@ -836,8 +837,8 @@ io.on("connection", (socket) => {
         }
 
         // Create new game room
-        const gameRoom = new GameRoom(roomCode, gameMode);
-        gameRooms.set(roomCode, gameRoom, { obstaclesEnabled, respawnMode });
+        const gameRoom = new GameRoom(roomCode, gameMode, { obstaclesEnabled, respawnMode });
+        gameRooms.set(roomCode, gameRoom);
 
         // Add all players to game
         const roomPlayers = getRoomUsersData(roomCode);

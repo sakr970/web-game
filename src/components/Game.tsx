@@ -38,7 +38,7 @@ const Game: React.FC<GameProps> = ({
   // Game state
   const [players, setPlayers] = useState(initialPlayers);
   const [fruits, setFruits] = useState(initialFruits);
-  const [obstacles, setObstacles] = useState<Obstacles[]>(environment.obstacles || []);
+  const [obstacles, setObstacles] = useState<Obstacles[]>([]);
   const [timeLeft, setTimeLeft] = useState<number | null>(typeof gameEndTime === "number" ? gameEndTime - Date.now() : null);
   const [gameEnded, setGameEnded] = useState(false);
   const [winner, setWinner] = useState<string | null>(null);
