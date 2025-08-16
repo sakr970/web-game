@@ -10,6 +10,7 @@ interface UseMultiplayerProps {
   onFruitEaten: (data: FruitEatenData) => void;
   onPlayerDied: (data: PlayerDiedData) => void;
   onGameEnded?: (data: GameEndedData) => void;
+  onPlayerRespawned: (data: PlayerRespawnedData) => void;
 }
 
 interface GameStateUpdate {
@@ -43,6 +44,13 @@ interface GameEndedData {
   finalPlayers?: Player[];
 }
 
+interface PlayerRespawnedData {
+  playerId: string;
+  position: { x: number; y: number };
+  score: number;
+  length: number;
+}
+
 interface InputData {
   direction: "up" | "down" | "left" | "right";
   timestamp: number;
@@ -57,6 +65,7 @@ export function useMultiplayer({
                                  onFruitEaten,
                                  onPlayerDied,
                                  onGameEnded,
+                                 onPlayerRespawned,
                                }: UseMultiplayerProps) {
   const { socket } = useSocket();
   const inputSequence = useRef(0);
@@ -201,6 +210,12 @@ export function useMultiplayer({
       }
     };
 
+    const handlePlayerRespawned = (data: PlayerRespawnedData) => {
+        if (onPlayerRespawned) {
+        onPlayerRespawned(data);
+        }
+    };
+
     // Register event listeners
     socket.on("connect", handleConnect);
     socket.on("disconnect", handleDisconnect);
@@ -209,6 +224,7 @@ export function useMultiplayer({
     socket.on("fruit:eaten", handleFruitEaten);
     socket.on("player:died", handlePlayerDied);
     socket.on("game:ended", handleGameEnded);
+    socket.on("player:respawned", handlePlayerRespawned);
 
     // Cleanup
     return () => {
@@ -219,6 +235,7 @@ export function useMultiplayer({
       socket.off("fruit:eaten", handleFruitEaten);
       socket.off("player:died", handlePlayerDied);
       socket.off("game:ended", handleGameEnded);
+      socket.off("player:respawned", handlePlayerRespawned);
     };
   }, [
     socket,
@@ -227,6 +244,7 @@ export function useMultiplayer({
     onFruitEaten,
     onPlayerDied,
     onGameEnded,
+    onPlayerRespawned,
   ]);
 
   return {
