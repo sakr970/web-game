@@ -72,6 +72,7 @@ const GamePage: React.FC = () => {
                     fruits: data.initialState.fruits,
                     isGameOver: false,
                     gameStartTime: Date.now(),
+                    gameEndTime: data.gameEndTime || null,
                     environment,
                 });
 

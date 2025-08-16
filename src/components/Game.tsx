@@ -18,6 +18,7 @@ interface GameProps extends GameGrid, GameState {
   isMultiplayer?: boolean;
   onReturnToLobby?: () => void;
   onQuit?: () => void;
+  inputLocked: boolean;
 }
 
 const Game: React.FC<GameProps> = ({

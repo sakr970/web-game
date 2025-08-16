@@ -51,6 +51,7 @@ export type GameState = {
   isGameOver: boolean;
   gameStartTime: number;
   environment: GameEnviroment;
+  gameEndTime: number | null;
   winner?: Player;
 };
 
@@ -98,7 +99,10 @@ export interface LobbyData {
   initialState?: {
     players: Player[];
     fruits: Fruit[];
+    obstacles?: Obstacles[];
   };
+  obstaclesEnabled?: boolean;
+  respawnMode?: boolean;
 }
 
 // =============================================
