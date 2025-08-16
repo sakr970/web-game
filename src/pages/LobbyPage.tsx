@@ -25,6 +25,8 @@ function LobbyPage() {
     const [hostId, setHostId] = useState<string | null>(null);
     const [gameMode, setGameMode] = useState<"easy" | "hard">("easy");
     const [isGameStarting, setIsGameStarting] = useState(false);
+    const [obstaclesEnabled, setObstaclesEnabled] = useState(false);
+    const [respawnMode, setRespawnMode] = useState(false);
 
     const location = useLocation();
     const roomJoined = useRef(false);
@@ -342,7 +344,7 @@ function LobbyPage() {
         }
 
         // Also emit socket event for other players
-        socket?.emit("game:start", {roomCode, gameMode, players});
+        socket?.emit("game:start", {roomCode, gameMode, players, obstaclesEnabled, respawnMode});
     };
 
     return (
@@ -395,6 +397,22 @@ function LobbyPage() {
                                     Hard (Faster)
                                 </label>
                             </div>
+                            <label>
+                                <input
+                                    type="checkbox"
+                                    checked={obstaclesEnabled}
+                                    onChange={(e) => setObstaclesEnabled(e.target.checked)}
+                                />
+                                Enable Obstacles
+                            </label>
+                            <label>
+                                <input
+                                    type="checkbox"
+                                    checked={respawnMode}
+                                    onChange={(e) => setRespawnMode(e.target.checked)}
+                                />
+                                Enable Respawn Mode
+                            </label>
                         </div>
                     )}
                     <div className="flexCenter">
