@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState, useMemo } from "react";
-import type { Fruit, GameGrid, GameState, Player, Direction } from "../types";
+import type { Fruit, GameGrid, GameState, Player, Direction, Obstacles } from "../types";
 import GameOverOverlay from "./GameOverOverlay";
 import Overlay from "./Overlay";
 import "../styles/GameOverOverlay.css";
@@ -18,7 +18,7 @@ interface GameProps extends GameGrid, GameState {
   isMultiplayer?: boolean;
   onReturnToLobby?: () => void;
   onQuit?: () => void;
-  inputLocked: boolean;
+  inputLocked?: boolean;
 }
 
 const Game: React.FC<GameProps> = ({
@@ -32,10 +32,14 @@ const Game: React.FC<GameProps> = ({
                                      isMultiplayer = false,
                                      onReturnToLobby,
                                      onQuit,
+                                     gameEndTime,
+                                     inputLocked = false,
                                    }) => {
   // Game state
   const [players, setPlayers] = useState(initialPlayers);
   const [fruits, setFruits] = useState(initialFruits);
+  const [obstacles, setObstacles] = useState<Obstacles[]>(environment.obstacles || []);
+  const [timeLeft, setTimeLeft] = useState<number | null>(typeof gameEndTime === "number" ? gameEndTime - Date.now() : null);
   const [gameEnded, setGameEnded] = useState(false);
   const [winner, setWinner] = useState<string | null>(null);
   const [isPaused, setIsPaused] = useState(false);
@@ -88,6 +92,7 @@ const Game: React.FC<GameProps> = ({
   const handleGameStateUpdate = useCallback((state: {
     players: Player[];
     fruits?: Fruit[];
+    obstacles?: Obstacles[];
     timestamp?: number;
   }) => {
     console.log("Game handleGameStateUpdate called:", { 
@@ -112,6 +117,11 @@ const Game: React.FC<GameProps> = ({
     // Update fruits if changed
     if (state.fruits) {
       setFruits(state.fruits);
+    }
+
+    // Update obstacles if changed
+    if (state.obstacles) {
+      setObstacles(state.obstacles);
     }
   }, [currentPlayerId, addState, isMultiplayer]);
 
@@ -174,6 +184,18 @@ const Game: React.FC<GameProps> = ({
     }, 100);
   }, []);
 
+    // Handle player respawn
+    const handlePlayerRespawned = useCallback((data: {
+      playerId: string;
+      position: { x: number; y: number };
+    }) => {
+      setPlayers(prev => prev.map(p =>
+          p.id === data.playerId
+              ? { ...p, isAlive: true, position: data.position }
+              : p
+      ));
+    }, []);
+
   // Multiplayer hook
   const {
     sendInput,
@@ -185,7 +207,18 @@ const Game: React.FC<GameProps> = ({
     onFruitEaten: handleFruitEaten,
     onPlayerDied: handlePlayerDied,
     onGameEnded: handleGameEnded,
+    onPlayerRespawned: handlePlayerRespawned
   });
+    
+    useEffect(() => {
+        if (!gameEndTime) return;
+        const interval = setInterval(() => {
+            const timeLeft = gameEndTime - Date.now();
+            setTimeLeft(timeLeft > 0 ? timeLeft : 0);
+        }, 1000);
+
+        return () => clearInterval(interval);
+    }, [gameEndTime]);
 
   // ============================================
   // Initialize fruits for single player
@@ -292,6 +325,7 @@ const Game: React.FC<GameProps> = ({
 
   const handleDirectionChange = useCallback(
       (newDirection: string) => {
+        if (inputLocked) return; // Ignore input if locked
         const player = localPlayerRef.current;
         if (!player || !player.isAlive || gameEnded || isPaused) return;
 
@@ -319,7 +353,7 @@ const Game: React.FC<GameProps> = ({
           ));
         }
       },
-      [isMultiplayer, sendInput, currentPlayerId, gameEnded, isPaused]
+      [isMultiplayer, sendInput, currentPlayerId, gameEnded, isPaused, inputLocked]
   );
 
   // Keyboard controls
@@ -578,13 +612,21 @@ const Game: React.FC<GameProps> = ({
 
         <div className="game-info">
           <div className="game-info-header">
-            <h3>Snake Battle - {environment.gameMode.toUpperCase()} Mode</h3>
+            <h3>
+              Snake Battle - {environment.gameMode.toUpperCase()} Mode -{" "}
+              {gameEndTime && timeLeft !== null && timeLeft > 0 && (
+                <span>
+                  Time Left: {Math.floor(timeLeft / 60000)}:
+                  {String(Math.floor((timeLeft % 60000) / 1000)).padStart(2, "0")}
+                </span>
+              )}
+            </h3>
           </div>
           <div className="players-status">
             {players.map((player) => {
               const isCurrentPlayer = player.id === currentPlayerId;
               const className = `player-status ${isCurrentPlayer ? "current" : ""} ${!player.isAlive ? "eliminated" : ""}`;
-              
+
               return (
                 <div key={player.id} className={className}>
                   <strong>{player.name}</strong>
@@ -599,7 +641,7 @@ const Game: React.FC<GameProps> = ({
 
         <div className="game-container">
           <div
-              className={`game-grid performance-mode ${!gameEnded ? 'playing' : ''}`}
+              className={`game-grid performance-mode ${!gameEnded ? "playing" : ""}`}
               style={useMemo(() => ({
                 display: "grid",
                 gridTemplateColumns: `repeat(${gridWidth}, ${responsiveSize.cellSize}px)`,
@@ -610,6 +652,24 @@ const Game: React.FC<GameProps> = ({
                 borderRadius: "8px",
               }), [gridWidth, gridHeight, responsiveSize.cellSize])}
           >
+            {obstacles.map((obstacle, index) => (
+              <div
+                key={`obstacle-${obstacle.x}-${obstacle.y}-${index}`}
+                className="game-cell obstacle-cell"
+                style={{
+                  width: `${responsiveSize.cellSize}px`,
+                  height: `${responsiveSize.cellSize}px`,
+                  position: "absolute",
+                  left: obstacle.x * responsiveSize.cellSize,
+                  top: obstacle.y * responsiveSize.cellSize,
+                  backgroundColor: "#333",
+                  border: "2px solid #ff3333",
+                  borderRadius: "4px",
+                  zIndex: 2,
+                  opacity: 1,
+                }}
+              />
+            ))}
             {gridCells}
           </div>
         </div>
