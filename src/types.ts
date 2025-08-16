@@ -32,6 +32,11 @@ export type Fruit = {
   spawnTime: number;
 };
 
+export type Obstacles = {
+  x: number;
+  y: number;
+}
+
 export type GameEnviroment = {
   grid: GameGrid;
   gameMode: GameMode;
