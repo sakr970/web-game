@@ -107,7 +107,7 @@
 /* Snake styles */
 .snake.snake-head,
 .snake-head {
-  background: var(--snake-color, #4CAF50);
+  background: #4CAF50;
   border-radius: 40%;
   transform: scale(1.15);
   z-index: 3;
@@ -115,7 +115,7 @@
 
 .snake.snake-body,
 .snake-body {
-  background: var(--snake-color, #388E3C);
+  background: #388E3C;
   border-radius: 20%;
   opacity: 0.9;
   z-index: 2;
@@ -124,7 +124,7 @@
 /* Fruit styles */
 .fruit.fruit-normal,
 .fruit-normal {
-  background: var(--fruit-color, #FF4444);
+  background: #FF4444;
   border-radius: 50%;
   transform: scale(0.9);
   z-index: 1;
@@ -132,7 +132,7 @@
 
 .fruit.fruit-bonus,
 .fruit-bonus {
-  background: var(--fruit-color, #FFD700);
+  background: #FFD700;
   border-radius: 50%;
   transform: scale(1.1);
   box-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
@@ -144,91 +144,7 @@
   background: transparent;
 }
 
-/* Game over overlay */
-.game-over-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.85);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 1000;
-  animation: fadeIn 0.3s ease-in;
-}
 
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-.game-over-content {
-  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
-  border-radius: 20px;
-  padding: 2rem 3rem;
-  text-align: center;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
-  border: 2px solid rgba(255, 255, 255, 0.1);
-  animation: slideUp 0.4s ease-out;
-}
-
-@keyframes slideUp {
-  from {
-    transform: translateY(50px);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
-
-.game-over-content h2 {
-  color: #FF4444;
-  margin-bottom: 1rem;
-  font-size: 2.5rem;
-  text-shadow: 0 2px 10px rgba(255, 68, 68, 0.3);
-}
-
-.winner {
-  color: #4CAF50;
-  font-size: 1.5rem;
-  margin-bottom: 1.5rem;
-  font-weight: bold;
-}
-
-.final-scores {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin-top: 1.5rem;
-}
-
-.final-score {
-  display: flex;
-  justify-content: space-between;
-  min-width: 200px;
-  padding: 0.75rem 1rem;
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 6px;
-  color: white;
-  font-size: 1.1rem;
-}
-
-.final-score span:first-child {
-  font-weight: 500;
-}
-
-.final-score span:last-child {
-  color: #FFD700;
-  font-weight: bold;
-}
 
 /* Responsive design */
 @media (max-width: 768px) {

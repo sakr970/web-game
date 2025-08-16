@@ -52,12 +52,10 @@ The client will be available at `http://localhost:3000` and the server at `http:
 src/
 ├── components/          # Reusable UI components
 │   ├── Game.tsx        # Main game canvas component
-│   ├── Snake.tsx       # Snake rendering logic
 │   └── GameOverOverlay.tsx
 ├── hooks/              # Custom React hooks for game logic
 │   ├── useGameLoop.ts     # Core game tick management with per-player timing
 │   ├── useMultiplayer.ts  # Client-server communication and prediction
-│   ├── useGameState.ts    # Game state management
 │   ├── useSnakeMovement.ts # Snake movement & collision detection
 │   ├── useFruitSpawner.ts  # Fruit spawning logic
 │   ├── useGameRenderer.ts  # Optimized DOM rendering with cell tracking

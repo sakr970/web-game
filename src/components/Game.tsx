@@ -37,6 +37,7 @@ const Game: React.FC<GameProps> = ({
   const [fruits, setFruits] = useState(initialFruits);
   const [gameEnded, setGameEnded] = useState(false);
   const [winner, setWinner] = useState<string | null>(null);
+  const [isPaused, setIsPaused] = useState(false);
 
   // Refs for real-time updates
   const playersRef = useRef(players);
@@ -291,7 +292,7 @@ const Game: React.FC<GameProps> = ({
   const handleDirectionChange = useCallback(
       (newDirection: string) => {
         const player = localPlayerRef.current;
-        if (!player || !player.isAlive || gameEnded) return;
+        if (!player || !player.isAlive || gameEnded || isPaused) return;
 
         // Prevent reverse direction
         const opposites: { [key: string]: string } = {
@@ -317,7 +318,7 @@ const Game: React.FC<GameProps> = ({
           ));
         }
       },
-      [isMultiplayer, sendInput, currentPlayerId, gameEnded]
+      [isMultiplayer, sendInput, currentPlayerId, gameEnded, isPaused]
   );
 
   // Keyboard controls
@@ -351,19 +352,34 @@ const Game: React.FC<GameProps> = ({
   // Optimized game loop
   // ============================================
 
-  const { pauseGame } = useGameLoop({
+  const { pauseGame, resumeGame } = useGameLoop({
     players: isMultiplayer ? [] : players, // Disable local game loop in multiplayer
     move: handleMove,
     currentPlayerId: isMultiplayer ? currentPlayerId : undefined,
     isMultiplayer,
   });
 
+  // Custom pause handlers that work for both single and multiplayer
+  const handlePause = useCallback(() => {
+    setIsPaused(true);
+    if (!isMultiplayer) {
+      pauseGame(); // Only pause local game loop in single player
+    }
+  }, [isMultiplayer, pauseGame]);
+
+  const handleResume = useCallback(() => {
+    setIsPaused(false);
+    if (!isMultiplayer) {
+      resumeGame(); // Only resume local game loop in single player
+    }
+  }, [isMultiplayer, resumeGame]);
+
   // ============================================
   // Interpolation render loop (multiplayer only)
   // ============================================
 
   useEffect(() => {
-    if (!isMultiplayer || gameEnded) return;
+    if (!isMultiplayer || gameEnded || isPaused) return;
 
     let animationId: number;
     const interpolationLoop = (timestamp: number) => {
@@ -434,7 +450,7 @@ const Game: React.FC<GameProps> = ({
     return () => {
       cancelAnimationFrame(animationId);
     };
-  }, [isMultiplayer, gameEnded, updateRenderTime, getAllInterpolatedStates, currentPlayerId, smoothPosition]);
+  }, [isMultiplayer, gameEnded, isPaused, updateRenderTime, getAllInterpolatedStates, currentPlayerId, smoothPosition]);
 
   // ============================================
   // Check for game over
@@ -465,31 +481,6 @@ const Game: React.FC<GameProps> = ({
       firstPlayerBodyLength: players[0]?.snakeBody?.length
     });
     if (!cellsRef.current) return;
-
-    // Skip re-render if nothing changed (disabled for debugging)
-    // const playersChanged = players.some((player, index) => {
-    //   const lastPlayer = lastRenderedPlayersRef.current[index];
-    //   if (!lastPlayer) return true;
-    //   
-    //   return (
-    //     player.isAlive !== lastPlayer.isAlive ||
-    //     player.snakeBody.length !== lastPlayer.snakeBody.length ||
-    //     player.snakeBody.some((segment, segIndex) => {
-    //       const lastSegment = lastPlayer.snakeBody[segIndex];
-    //       return !lastSegment || 
-    //              Math.round(segment.x) !== Math.round(lastSegment.x) ||
-    //              Math.round(segment.y) !== Math.round(lastSegment.y);
-    //     })
-    //   );
-    // });
-
-    // Always re-render if players or fruits changed (simplified for now)
-    // Skip this optimization check for now to ensure rendering works
-    // if (!playersChanged && lastRenderedPlayersRef.current.length === players.length) {
-    //   // Still need to check if fruits changed - for now, just re-render
-    //   // TODO: Add fruit change detection if needed for performance
-    //   return;
-    // }
 
     // Store current state for next comparison (shallow copy is sufficient)
     lastRenderedPlayersRef.current = players.map(p => ({ ...p, snakeBody: [...p.snakeBody] }));
@@ -578,6 +569,10 @@ const Game: React.FC<GameProps> = ({
         <Overlay 
           currentPlayerId={currentPlayerId}
           scores={players.map(p => ({ id: p.id, score: p.score }))}
+          onPause={handlePause}
+          onResume={handleResume}
+          roomCode={roomCode}
+          isMultiplayer={isMultiplayer}
         />
 
         <div className="game-info">

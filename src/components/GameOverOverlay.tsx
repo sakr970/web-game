@@ -15,8 +15,7 @@ interface GameOverOverlayProps {
 const GameOverOverlay: React.FC<GameOverOverlayProps> = ({ 
     winner, 
     players, 
-    onReturnToLobby, 
-    onQuit,
+    onReturnToLobby,
     currentPlayerId,
     isMultiplayer = false
 }) => {
@@ -39,13 +38,8 @@ const GameOverOverlay: React.FC<GameOverOverlayProps> = ({
         }
     };
 
-    const handleQuit = () => {
-        if (onQuit) {
-            onQuit();
-        } else {
-            // Fallback - disconnect and go to lobby page
-            navigate('/lobby');
-        }
+    const handleQuitToHome = () => {
+        navigate('/home');
     };
 
     return (
@@ -85,26 +79,36 @@ const GameOverOverlay: React.FC<GameOverOverlayProps> = ({
                     {isMultiplayer ? (
                         // Multiplayer game over actions
                         <>
-                            {isHost === true ? (
+                            {isHost ? (
                                 // Host controls
-                                <button onClick={handleReturnToLobby} className="btn-primary">
-                                    Return to Lobby
-                                </button>
+                                <>
+                                    <button onClick={handleReturnToLobby} className="btn-primary">
+                                        Return to Lobby
+                                    </button>
+                                    <button onClick={handleQuitToHome} className="btn-secondary">
+                                        Quit to Home
+                                    </button>
+                                </>
                             ) : (
                                 // Non-host UI
                                 <>
                                     <p className="waiting-message">Waiting for host to return to lobby...</p>
-                                    <button onClick={handleQuit} className="btn-secondary">
-                                        Quit
+                                    <button onClick={handleQuitToHome} className="btn-secondary">
+                                        Quit to Home
                                     </button>
                                 </>
                             )}
                         </>
                     ) : (
                         // Single player game over actions
-                        <button onClick={() => window.location.reload()} className="btn-primary">
-                            Play Again
-                        </button>
+                        <>
+                            <button onClick={() => window.location.reload()} className="btn-primary">
+                                Play Again
+                            </button>
+                            <button onClick={handleQuitToHome} className="btn-secondary">
+                                Quit to Home
+                            </button>
+                        </>
                     )}
                 </div>
             </div>

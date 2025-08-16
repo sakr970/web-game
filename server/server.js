@@ -51,6 +51,7 @@ class GameRoom {
         this.lastTickTime = Date.now();
         this.inputBuffer = new Map(); // playerId -> array of inputs
         this.isRunning = false;
+        this.isPaused = false;
 
         // Speed configuration - now in ticks instead of milliseconds
         this.initialMoveInterval = gameMode === "hard" ? 6 : 9; // ticks between moves
@@ -122,6 +123,10 @@ class GameRoom {
     }
 
     gameTick() {
+        if (this.isPaused) {
+            return; // Skip game update when paused
+        }
+
         const currentTime = Date.now();
 
         // Update game state
@@ -494,10 +499,20 @@ class GameRoom {
 
     handlePlayerInput(playerId, input) {
         const player = this.players.get(playerId);
-        if (!player || !player.isAlive) return;
+        if (!player || !player.isAlive || this.isPaused) return;
 
         // Process input immediately instead of buffering
         this.applyInput(player, input);
+    }
+
+    pause(pausedByName) {
+        this.isPaused = true;
+        io.to(this.roomCode).emit('game:paused', { pausedBy: pausedByName });
+    }
+
+    resume(resumedByName) {
+        this.isPaused = false;
+        io.to(this.roomCode).emit('game:resumed', { resumedBy: resumedByName });
     }
 }
 
@@ -663,6 +678,30 @@ io.on("connection", (socket) => {
 
         if (gameRoom && gameRoom.isRunning) {
             gameRoom.handlePlayerInput(playerId, input);
+        }
+    });
+
+    // Handle pause
+    socket.on("game:pause", (data) => {
+        const { roomCode } = data;
+        const gameRoom = gameRooms.get(roomCode);
+
+        if (gameRoom && gameRoom.isRunning) {
+            const playerName = socket.userData?.name || "Unknown Player";
+            gameRoom.pause(playerName);
+            console.log(`Game paused in room ${roomCode} by ${playerName}`);
+        }
+    });
+
+    // Handle resume
+    socket.on("game:resume", (data) => {
+        const { roomCode } = data;
+        const gameRoom = gameRooms.get(roomCode);
+
+        if (gameRoom && gameRoom.isRunning) {
+            const playerName = socket.userData?.name || "Unknown Player";
+            gameRoom.resume(playerName);
+            console.log(`Game resumed in room ${roomCode} by ${playerName}`);
         }
     });
 
