@@ -14,7 +14,7 @@ const GamePage: React.FC = () => {
     const { socket } = useSocket();
     const gameStateRequested = useRef(false);
     const [countdown, setCountdown] = useState<number | null>(null);
-    const [inputLocked, setInputLocked] = useState(true);
+    // const [inputLocked, setInputLocked] = useState(true);
 
     // Store lobby data for return navigation
     const [lobbyData, setLobbyData] = useState<{
@@ -30,7 +30,7 @@ const GamePage: React.FC = () => {
         // Handle countdown updates
         const handleCountdown = (data: { countdown: number }) => {
             setCountdown(data.countdown);
-            setInputLocked(true);
+            // setInputLocked(true);
             if (data.countdown === 0) {
                 setTimeout(() => {
                     setCountdown(null);
@@ -51,7 +51,7 @@ const GamePage: React.FC = () => {
             };
         }) => {
             console.log("Game initialization from server:", data);
-            setInputLocked(false);
+            // gameState.inputLocked =(false);
             const environment: GameEnviroment = {
                 grid: {
                     gridWidth: data.gridWidth || 50,
@@ -73,6 +73,7 @@ const GamePage: React.FC = () => {
                     gameStartTime: Date.now(),
                     gameEndTime: data.gameEndTime || null,
                     environment,
+                    inputLocked: false,
                 });
 
                 setIsLoading(false);
@@ -187,6 +188,7 @@ const GamePage: React.FC = () => {
             gameStartTime: Date.now(),
             environment,
             gameEndTime: null,
+            inputLocked: false,
         });
 
         setIsLoading(false);
@@ -260,7 +262,7 @@ const GamePage: React.FC = () => {
                     isMultiplayer={isMultiplayer}
                     onReturnToLobby={handleReturnToLobbyClick}
                     onQuit={handleQuit}
-                    inputLocked={inputLocked}
+                    inputLocked={gameState.inputLocked}
                 />
             </div>
         </div>

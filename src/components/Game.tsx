@@ -18,7 +18,6 @@ interface GameProps extends GameGrid, GameState {
   isMultiplayer?: boolean;
   onReturnToLobby?: () => void;
   onQuit?: () => void;
-  inputLocked?: boolean;
 }
 
 const Game: React.FC<GameProps> = ({
@@ -613,10 +612,10 @@ const Game: React.FC<GameProps> = ({
       <div className="game-info">
         <div className="game-info-header">
           <h3>
-            Snake Battle - {environment.gameMode.toUpperCase()} Mode -{" "}
+            Snake Battle - {environment.gameMode.toUpperCase()} Mode{" "}
             {gameEndTime && timeLeft !== null && timeLeft > 0 && (
               <span>
-                Time Left: {Math.floor(timeLeft / 60000)}:
+                - Time Left: {Math.floor(timeLeft / 60000)}:
                 {String(Math.floor((timeLeft % 60000) / 1000)).padStart(2, "0")}
               </span>
             )}

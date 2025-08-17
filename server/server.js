@@ -128,14 +128,20 @@ class GameRoom {
 
         this.countdown = 3;
         this.isCountdownActive = true;
+        io.to(this.roomCode).emit("game:countdown", {
+          countdown: this.countdown,
+        });
         const countdownInterval = setInterval(() => {
         this.countdown--;
         if (this.countdown > 0) {
-            this.broadcastState({
-            countdown: this.countdown,
+            io.to(this.roomCode).emit("game:countdown", {
+                countdown: this.countdown,
             });
         } else {
             clearInterval(countdownInterval);
+            io.to(this.roomCode).emit("game:countdown", {
+              countdown: 0,
+            });
             this.isCountdownActive = false;
 
             this.isRunning = true;
