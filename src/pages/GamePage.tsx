@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import Game from "../components/Game";
 import "../styles/GamePage.css";
-import type { GameGrid, GameState, Player, GameEnviroment, LobbyData, LobbyPlayer, Fruit, GameMode } from "../types";
+import type { GameGrid, GameState, Player, GameEnviroment, LobbyData, LobbyPlayer, Fruit, GameMode, Obstacles } from "../types";
 import { useSocket } from "../hooks/useSocket";
 import { SPEED_CONFIG } from "../constants";
 
@@ -13,6 +13,8 @@ const GamePage: React.FC = () => {
     const [isLoading, setIsLoading] = useState(true);
     const { socket } = useSocket();
     const gameStateRequested = useRef(false);
+    const [countdown, setCountdown] = useState<number | null>(null);
+    // const [inputLocked, setInputLocked] = useState(true);
 
     // Store lobby data for return navigation
     const [lobbyData, setLobbyData] = useState<{
@@ -25,18 +27,31 @@ const GamePage: React.FC = () => {
     useEffect(() => {
         if (!socket) return;
 
+        // Handle countdown updates
+        const handleCountdown = (data: { countdown: number }) => {
+            setCountdown(data.countdown);
+            // setInputLocked(true);
+            if (data.countdown === 0) {
+                setTimeout(() => {
+                    setCountdown(null);
+                }, 800);
+            }
+        };
+
         // Handle game started event (from server)
         const handleGameStarted = (data: {
             gridWidth: number;
             gridHeight: number;
             gameMode: string;
+            gameEndTime: number;
             initialState?: {
                 players: Player[];
                 fruits: Fruit[];
+                obstacles?: Obstacles[];
             };
         }) => {
             console.log("Game initialization from server:", data);
-
+            // gameState.inputLocked =(false);
             const environment: GameEnviroment = {
                 grid: {
                     gridWidth: data.gridWidth || 50,
@@ -46,7 +61,7 @@ const GamePage: React.FC = () => {
                 gameMode: data.gameMode as GameMode,
                 maxFruits: data.gameMode === "hard" ? 12 : 8,
                 minFruits: data.gameMode === "hard" ? 6 : 4,
-                obstacles: [],
+                obstacles: data.initialState?.obstacles || [],
             };
 
             // Use initial state from server
@@ -56,7 +71,9 @@ const GamePage: React.FC = () => {
                     fruits: data.initialState.fruits,
                     isGameOver: false,
                     gameStartTime: Date.now(),
+                    gameEndTime: data.gameEndTime || null,
                     environment,
+                    inputLocked: false,
                 });
 
                 setIsLoading(false);
@@ -84,10 +101,12 @@ const GamePage: React.FC = () => {
 
         socket.on("game:started", handleGameStarted);
         socket.on("game:returnToLobby", handleServerReturnToLobby);
+        socket.on("game:countdown", handleCountdown);
 
         return () => {
             socket.off("game:started", handleGameStarted);
             socket.off("game:returnToLobby", handleServerReturnToLobby);
+            socket.off("game:countdown", handleCountdown);
         };
     }, [socket, navigate, gameState, lobbyData]);
 
@@ -168,6 +187,8 @@ const GamePage: React.FC = () => {
             isGameOver: false,
             gameStartTime: Date.now(),
             environment,
+            gameEndTime: null,
+            inputLocked: false,
         });
 
         setIsLoading(false);
@@ -217,6 +238,13 @@ const GamePage: React.FC = () => {
                 </div>
             </div>
             <div className="game-container">
+            {countdown !== null && (
+                <div className="game-countdown-overlay">
+                <span className={`countdown-number${countdown === 0 ? " go" : ""}`}>
+                    {countdown === 0 ? "GO!" : countdown}
+                </span>
+                </div>
+            )}
                 <Game
                     // Spread GameGrid props
                     cellSize={gridProps.cellSize}
@@ -228,11 +256,13 @@ const GamePage: React.FC = () => {
                     isGameOver={gameState.isGameOver}
                     gameStartTime={gameState.gameStartTime}
                     environment={gameState.environment}
+                    gameEndTime={gameState.gameEndTime}
                     // Additional props
                     roomCode={lobbyData.roomCode}
                     isMultiplayer={isMultiplayer}
                     onReturnToLobby={handleReturnToLobbyClick}
                     onQuit={handleQuit}
+                    inputLocked={gameState.inputLocked}
                 />
             </div>
         </div>

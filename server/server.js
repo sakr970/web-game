@@ -37,11 +37,12 @@ app.use(express.json());
 // =============================================
 
 class GameRoom {
-    constructor(roomCode, gameMode) {
+    constructor(roomCode, gameMode, options = {}) {
         this.roomCode = roomCode;
         this.gameMode = gameMode;
         this.players = new Map();
         this.fruits = [];
+        this.obstacles = [];
         this.gridWidth = 50;
         this.gridHeight = 30;
         this.maxFruits = gameMode === "hard" ? 12 : 8;
@@ -57,6 +58,15 @@ class GameRoom {
         this.initialMoveInterval = gameMode === "hard" ? 6 : 9; // ticks between moves
         this.minMoveInterval = 5; // fastest speed (5 ticks = 83.3ms)
         this.intervalDecreasePerScore = 1; // decrease interval every 5 points
+
+        this.respawnMode = !!options.respawnMode; // active respawn mode
+        this.obstaclesEnabled = !!options.obstaclesEnabled; // enable obstacles
+        this.gameTimer = null; // Timer for respawn mode
+        this.gameEndTime = null;
+
+        // countdown
+        this.countdown = 0;
+        this.isCountdownActive = false;
     }
 
     addPlayer(socketId, playerData) {
@@ -72,27 +82,33 @@ class GameRoom {
         const startPos = startPositions[index % startPositions.length];
 
         const player = {
-            id: playerData.id,
-            socketId: socketId,
-            name: playerData.name,
-            isHost: playerData.isHost || false,
-            position: { x: startPos.x, y: startPos.y },
-            direction: startPos.direction,
-            nextDirection: startPos.direction, // Buffer for next move
-            snakeBody: [
-                { x: startPos.x, y: startPos.y },
-                { x: startPos.x - (startPos.direction === "right" ? 1 : -1), y: startPos.y },
-                { x: startPos.x - (startPos.direction === "right" ? 2 : -2), y: startPos.y },
-            ],
-            length: 3,
-            score: 0,
-            moveInterval: this.initialMoveInterval,
-            ticksSinceLastMove: 0,
-            isAlive: true,
-            colorHead: colors[index % colors.length],
-            colorBody: colors[index % colors.length],
-            lastMoveTime: Date.now(),
-            inputSequence: 0,
+        id: playerData.id,
+        socketId: socketId,
+        name: playerData.name,
+        isHost: playerData.isHost || false,
+        position: { x: startPos.x, y: startPos.y },
+        direction: startPos.direction,
+        nextDirection: startPos.direction, // Buffer for next move
+        snakeBody: [
+            { x: startPos.x, y: startPos.y },
+            {
+            x: startPos.x - (startPos.direction === "right" ? 1 : -1),
+            y: startPos.y,
+            },
+            {
+            x: startPos.x - (startPos.direction === "right" ? 2 : -2),
+            y: startPos.y,
+            },
+        ],
+        length: 3,
+        score: 0,
+        moveInterval: this.initialMoveInterval,
+        ticksSinceLastMove: 0,
+        isAlive: true,
+        colorHead: colors[index % colors.length],
+        colorBody: colors[index % colors.length],
+        lastMoveTime: Date.now(),
+        inputSequence: 0,
         };
 
         this.players.set(playerData.id, player);
@@ -106,26 +122,64 @@ class GameRoom {
     }
 
     start() {
-        if (this.isRunning) return;
-
-        this.isRunning = true;
+        if (this.isRunning || this.isCountdownActive) return;
+        if (this.obstaclesEnabled) this.generateObstacles();
         this.spawnInitialFruits();
-        this.lastTickTime = Date.now();
-        this.gameLoopInterval = setInterval(() => this.gameTick(), TICK_INTERVAL);
+
+        this.countdown = 3;
+        this.isCountdownActive = true;
+        io.to(this.roomCode).emit("game:countdown", {
+          countdown: this.countdown,
+        });
+        const countdownInterval = setInterval(() => {
+        this.countdown--;
+        if (this.countdown > 0) {
+            io.to(this.roomCode).emit("game:countdown", {
+                countdown: this.countdown,
+            });
+        } else {
+            clearInterval(countdownInterval);
+            io.to(this.roomCode).emit("game:countdown", {
+              countdown: 0,
+            });
+            this.isCountdownActive = false;
+
+            this.isRunning = true;
+            this.lastTickTime = Date.now();
+            this.gameStartTime = Date.now();
+            this.gameLoopInterval = setInterval(
+            () => this.gameTick(),
+            TICK_INTERVAL
+            );
+
+            if (this.respawnMode) {
+            this.gameEndTime = Date.now() + 2 * 60 * 1000; // 2 minutes
+            this.gameTimer = setTimeout(
+                () => this.handleGameEnd(this.getWinnerByScore()),
+                2 * 60 * 1000
+            );
+            }
+        }
+        }, 1000);
     }
 
     stop() {
         this.isRunning = false;
         if (this.gameLoopInterval) {
-            clearInterval(this.gameLoopInterval);
-            this.gameLoopInterval = null;
+        clearInterval(this.gameLoopInterval);
+        this.gameLoopInterval = null;
+        }
+        if (this.respawnMode) {
+        clearTimeout(this.gameTimer);
+        this.gameEndTime = null;
         }
     }
 
     gameTick() {
         if (this.isPaused) {
-            return; // Skip game update when paused
+        return; // Skip game update when paused
         }
+        if (this.isCountdownActive) return;
 
         const currentTime = Date.now();
 
@@ -133,9 +187,14 @@ class GameRoom {
         this.updateGameState();
 
         // Check for game over
-        const alivePlayers = Array.from(this.players.values()).filter(p => p.isAlive);
-        if (alivePlayers.length <= 1) {
-            this.handleGameEnd(alivePlayers[0]);
+        const alivePlayers = Array.from(this.players.values()).filter(
+        (p) => p.isAlive
+        );
+        // In respawn mode, do NOT end the game when only 1 player is alive
+        if (!this.respawnMode && alivePlayers.length <= 1) {
+        this.handleGameEnd(alivePlayers[0]);
+        } else {
+        if (alivePlayers.length === 0) this.handleGameEnd(null);
         }
 
         // Broadcast state to all clients - FIX: Complete the method call
@@ -146,147 +205,161 @@ class GameRoom {
 
     processInputs() {
         for (const [playerId, buffer] of this.inputBuffer.entries()) {
-            const player = this.players.get(playerId);
-            if (!player || !player.isAlive || buffer.length === 0) continue;
+        const player = this.players.get(playerId);
+        if (!player || !player.isAlive || buffer.length === 0) continue;
 
-            // Process the most recent input
-            const latestInput = buffer[buffer.length - 1];
+        // Process the most recent input
+        const latestInput = buffer[buffer.length - 1];
 
-            // Validate direction change (can't go opposite direction)
-            const opposites = {
-                'up': 'down',
-                'down': 'up',
-                'left': 'right',
-                'right': 'left'
-            };
+        // Validate direction change (can't go opposite direction)
+        const opposites = {
+            up: "down",
+            down: "up",
+            left: "right",
+            right: "left",
+        };
 
-            if (latestInput.direction !== opposites[player.direction]) {
-                player.nextDirection = latestInput.direction;
-                player.inputSequence = latestInput.sequence;
-            }
+        if (latestInput.direction !== opposites[player.direction]) {
+            player.nextDirection = latestInput.direction;
+            player.inputSequence = latestInput.sequence;
+        }
 
-            // Clear the buffer
-            buffer.length = 0;
+        // Clear the buffer
+        buffer.length = 0;
         }
     }
 
     applyInput(player, input) {
         // Validate input (can't go opposite direction)
         const opposites = {
-            'up': 'down',
-            'down': 'up',
-            'left': 'right',
-            'right': 'left'
+        up: "down",
+        down: "up",
+        left: "right",
+        right: "left",
         };
 
         if (opposites[input.direction] !== player.direction) {
-            player.nextDirection = input.direction;
-            player.inputSequence = input.sequence;
+        player.nextDirection = input.direction;
+        player.inputSequence = input.sequence;
         }
     }
 
     updateGameState() {
         for (const player of this.players.values()) {
-            if (!player.isAlive) continue;
+        if (!player.isAlive) continue;
 
-            // Increment tick counter for this player
-            player.ticksSinceLastMove++;
-            
-            // Check if it's time to move this player (based on ticks)
-            if (player.ticksSinceLastMove < player.moveInterval) continue;
-            
-            // Reset tick counter
-            player.ticksSinceLastMove = 0;
+        // Increment tick counter for this player
+        player.ticksSinceLastMove++;
 
-            // Apply the next direction
-            if (player.nextDirection) {
-                player.direction = player.nextDirection;
-            }
+        // Check if it's time to move this player (based on ticks)
+        if (player.ticksSinceLastMove < player.moveInterval) continue;
 
-            // Calculate new head position
-            const head = { ...player.snakeBody[0] };
-            switch (player.direction) {
-                case 'up': head.y--; break;
-                case 'down': head.y++; break;
-                case 'left': head.x--; break;
-                case 'right': head.x++; break;
-            }
+        // Reset tick counter
+        player.ticksSinceLastMove = 0;
 
-            // Check boundaries
-            if (head.x < 0 || head.x >= this.gridWidth ||
-                head.y < 0 || head.y >= this.gridHeight) {
-                this.killPlayer(player);
-                continue;
-            }
+        // Apply the next direction
+        if (player.nextDirection) {
+            player.direction = player.nextDirection;
+        }
 
-            // Check self collision
-            const selfCollision = player.snakeBody.some(segment =>
-                segment.x === head.x && segment.y === head.y
+        // Calculate new head position
+        const head = { ...player.snakeBody[0] };
+        switch (player.direction) {
+            case "up":
+            head.y--;
+            break;
+            case "down":
+            head.y++;
+            break;
+            case "left":
+            head.x--;
+            break;
+            case "right":
+            head.x++;
+            break;
+        }
+
+        // Check boundaries
+        if (
+            head.x < 0 ||
+            head.x >= this.gridWidth ||
+            head.y < 0 ||
+            head.y >= this.gridHeight ||
+            this.obstacles.some((obs) => obs.x === head.x && obs.y === head.y)
+        ) {
+            this.killPlayer(player);
+            continue;
+        }
+
+        // Check self collision
+        const selfCollision = player.snakeBody.some(
+            (segment) => segment.x === head.x && segment.y === head.y
+        );
+        if (selfCollision) {
+            this.killPlayer(player);
+            continue;
+        }
+
+        // Check collision with other players
+        for (const otherPlayer of this.players.values()) {
+            if (otherPlayer.id === player.id || !otherPlayer.isAlive) continue;
+
+            const collision = otherPlayer.snakeBody.some(
+            (segment) => segment.x === head.x && segment.y === head.y
             );
-            if (selfCollision) {
-                this.killPlayer(player);
-                continue;
+            if (collision) {
+            this.killPlayer(player);
             }
+        }
 
-            // Check collision with other players
-            for (const otherPlayer of this.players.values()) {
-                if (otherPlayer.id === player.id || !otherPlayer.isAlive) continue;
+        // Move is valid - update position
+        player.position = head;
+        player.snakeBody.unshift(head);
 
-                const collision = otherPlayer.snakeBody.some(segment =>
-                    segment.x === head.x && segment.y === head.y
-                );
-                if (collision) {
-                    this.killPlayer(player);
-                }
+        // Check fruit collision
+        let ateFood = false;
+        for (let i = 0; i < this.fruits.length; i++) {
+            const fruit = this.fruits[i];
+            if (fruit.position.x === head.x && fruit.position.y === head.y) {
+            // Eat fruit
+            player.score += fruit.points;
+            player.length++;
+            // Decrease move interval (increase speed) every 5 points
+            const intervalDecrease =
+                Math.floor(player.score / 5) * this.intervalDecreasePerScore;
+            player.moveInterval = Math.max(
+                this.minMoveInterval,
+                this.initialMoveInterval - intervalDecrease
+            );
+
+            // Remove fruit
+            this.fruits.splice(i, 1);
+
+            // Emit fruit eaten event
+            io.to(this.roomCode).emit("fruit:eaten", {
+                fruitId: fruit.id,
+                playerId: player.id,
+                points: fruit.points,
+                newScore: player.score,
+            });
+
+            ateFood = true;
+            break;
             }
+        }
 
-            // Move is valid - update position
-            player.position = head;
-            player.snakeBody.unshift(head);
+        // Remove tail if didn't eat food
+        if (!ateFood && player.snakeBody.length > player.length) {
+            player.snakeBody.pop();
+        }
 
-            // Check fruit collision
-            let ateFood = false;
-            for (let i = 0; i < this.fruits.length; i++) {
-                const fruit = this.fruits[i];
-                if (fruit.position.x === head.x && fruit.position.y === head.y) {
-                    // Eat fruit
-                    player.score += fruit.points;
-                    player.length++;
-                    // Decrease move interval (increase speed) every 5 points
-                    const intervalDecrease = Math.floor(player.score / 5) * this.intervalDecreasePerScore;
-                    player.moveInterval = Math.max(
-                        this.minMoveInterval,
-                        this.initialMoveInterval - intervalDecrease
-                    );
-
-                    // Remove fruit
-                    this.fruits.splice(i, 1);
-
-                    // Emit fruit eaten event
-                    io.to(this.roomCode).emit('fruit:eaten', {
-                        fruitId: fruit.id,
-                        playerId: player.id,
-                        points: fruit.points,
-                        newScore: player.score
-                    });
-
-                    ateFood = true;
-                    break;
-                }
-            }
-
-            // Remove tail if didn't eat food
-            if (!ateFood && player.snakeBody.length > player.length) {
-                player.snakeBody.pop();
-            }
-
-            // Update last move time
-            // Keep lastMoveTime for compatibility, but it's no longer used for timing
+        // Update last move time
+        // Keep lastMoveTime for compatibility, but it's no longer used for timing
         }
 
         // Spawn new fruits if needed
         if (this.fruits.length < this.minFruits) {
-            this.spawnFruit();
+        this.spawnFruit();
         }
     }
 
@@ -297,20 +370,28 @@ class GameRoom {
         // Calculate new head position
         const head = { ...player.snakeBody[0] };
         switch (player.direction) {
-            case 'up': head.y--; break;
-            case 'down': head.y++; break;
-            case 'left': head.x--; break;
-            case 'right': head.x++; break;
+        case "up":
+            head.y--;
+            break;
+        case "down":
+            head.y++;
+            break;
+        case "left":
+            head.x--;
+            break;
+        case "right":
+            head.x++;
+            break;
         }
 
         // Check collisions
         if (this.checkCollision(player, head)) {
-            player.isAlive = false;
-            io.to(this.roomCode).emit('player:died', {
-                playerId: player.id,
-                finalScore: player.score
-            });
-            return;
+        player.isAlive = false;
+        io.to(this.roomCode).emit("player:died", {
+            playerId: player.id,
+            finalScore: player.score,
+        });
+        return;
         }
 
         // Check fruit collision
@@ -321,80 +402,252 @@ class GameRoom {
         player.position = head;
 
         if (eatenFruit) {
-            // Grow snake
-            player.score += eatenFruit.points;
-            player.length++;
+        // Grow snake
+        player.score += eatenFruit.points;
+        player.length++;
 
-            // Update move interval (decrease interval = increase speed)
-            const intervalDecrease = Math.floor(player.score / 5) * this.intervalDecreasePerScore;
-            player.moveInterval = Math.max(this.minMoveInterval, this.initialMoveInterval - intervalDecrease);
+        // Update move interval (decrease interval = increase speed)
+        const intervalDecrease =
+            Math.floor(player.score / 5) * this.intervalDecreasePerScore;
+        player.moveInterval = Math.max(
+            this.minMoveInterval,
+            this.initialMoveInterval - intervalDecrease
+        );
 
-            // Remove fruit and spawn new one
-            this.fruits = this.fruits.filter(f => f.id !== eatenFruit.id);
-            io.to(this.roomCode).emit('fruit:eaten', {
-                fruitId: eatenFruit.id,
-                playerId: player.id,
-                points: eatenFruit.points,
-                newScore: player.score
-            });
+        // Remove fruit and spawn new one
+        this.fruits = this.fruits.filter((f) => f.id !== eatenFruit.id);
+        io.to(this.roomCode).emit("fruit:eaten", {
+            fruitId: eatenFruit.id,
+            playerId: player.id,
+            points: eatenFruit.points,
+            newScore: player.score,
+        });
 
-            this.spawnFruit();
+        this.spawnFruit();
         } else {
-            // Remove tail if not growing
-            while (player.snakeBody.length > player.length) {
-                player.snakeBody.pop();
-            }
+        // Remove tail if not growing
+        while (player.snakeBody.length > player.length) {
+            player.snakeBody.pop();
+        }
         }
     }
 
     checkCollision(player, head) {
         // Wall collision
-        if (head.x < 0 || head.x >= this.gridWidth ||
-            head.y < 0 || head.y >= this.gridHeight) {
-            return true;
+        if (
+        head.x < 0 ||
+        head.x >= this.gridWidth ||
+        head.y < 0 ||
+        head.y >= this.gridHeight
+        ) {
+        return true;
         }
 
         // Self collision (skip head)
         for (let i = 1; i < player.snakeBody.length; i++) {
-            if (player.snakeBody[i].x === head.x &&
-                player.snakeBody[i].y === head.y) {
-                return true;
-            }
+        if (
+            player.snakeBody[i].x === head.x &&
+            player.snakeBody[i].y === head.y
+        ) {
+            return true;
+        }
         }
 
         // Collision with other players
         for (const otherPlayer of this.players.values()) {
-            if (otherPlayer.id === player.id || !otherPlayer.isAlive) continue;
+        if (otherPlayer.id === player.id || !otherPlayer.isAlive) continue;
 
-            for (const segment of otherPlayer.snakeBody) {
-                if (segment.x === head.x && segment.y === head.y) {
-                    return true;
-                }
+        for (const segment of otherPlayer.snakeBody) {
+            if (segment.x === head.x && segment.y === head.y) {
+            return true;
             }
+        }
         }
 
         return false;
     }
 
     checkFruitCollision(position) {
-        return this.fruits.find(f =>
-            f.position.x === position.x && f.position.y === position.y
+        return this.fruits.find(
+        (f) => f.position.x === position.x && f.position.y === position.y
         );
     }
 
     killPlayer(player) {
         player.isAlive = false;
 
-        io.to(this.roomCode).emit('player:died', {
-            playerId: player.id,
-            finalScore: player.score
+        if (this.respawnMode) {
+        setTimeout(() => {
+            this._respawnPlayer(player);
+        }, 1000); // 1 sec delay before respawn
+        }
+
+        io.to(this.roomCode).emit("player:died", {
+        playerId: player.id,
+        finalScore: player.score,
         });
+    }
+
+    _respawnPlayer(player) {
+        player.score = Math.max(0, player.score - 5);
+
+        const edges = [
+        {
+            name: "top",
+            x: Math.floor(Math.random() * this.gridWidth),
+            y: 0,
+            direction: "down",
+        },
+        {
+            name: "bottom",
+            x: Math.floor(Math.random() * this.gridWidth),
+            y: this.gridHeight - 1,
+            direction: "up",
+        },
+        {
+            name: "left",
+            x: 0,
+            y: Math.floor(Math.random() * this.gridHeight),
+            direction: "right",
+        },
+        {
+            name: "right",
+            x: this.gridWidth - 1,
+            y: Math.floor(Math.random() * this.gridHeight),
+            direction: "left",
+        },
+        ];
+
+        // Find empty cells
+        let edgeOptions = edges.filter((edge) => {
+        const occupied =
+            this.obstacles.some((obs) => obs.x === edge.x && obs.y === edge.y) ||
+            Array.from(this.players.values()).some(
+            (p) =>
+                p.isAlive &&
+                p.snakeBody.some((seg) => seg.x === edge.x && seg.y === edge.y)
+            );
+        return !occupied;
+        });
+
+        let spawn;
+        if (edgeOptions.length > 0) {
+        spawn = edgeOptions[Math.floor(Math.random() * edgeOptions.length)];
+        } else {
+        const emptyCells = this.getEmptyCells();
+        if (emptyCells.length === 0) {
+            this.killPlayer(player);
+            return;
+        }
+        const cell = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+        let direction;
+        if (cell.y === 0) direction = "down";
+        else if (cell.y === this.gridHeight - 1) direction = "up";
+        else if (cell.x === 0) direction = "right";
+        else if (cell.x === this.gridWidth - 1) direction = "left";
+        spawn = { x: cell.x, y: cell.y, direction };
+        }
+
+        // Reset snake
+        player.position = { x: spawn.x, y: spawn.y };
+        player.direction = spawn.direction; // Default direction
+        player.nextDirection = spawn.direction; // Buffer for next move
+        player.snakeBody = [{ x: spawn.x, y: spawn.y }];
+        player.length = Math.max(3, player.length - 3); // Reduce length on respawn
+        player.speed = this.initialSpeed; // Reset speed
+        player.isAlive = true;
+        player.lastMoveTime = Date.now();
+
+        io.to(this.roomCode).emit("player:respawned", {
+        playerId: player.id,
+        position: player.position,
+        direction: player.direction,
+        length: player.length,
+        speed: player.speed,
+        });
+    }
+
+    generateObstacles() {
+        const maxObstacles = Math.floor(this.gridWidth * this.gridHeight * 0.03); // 3% of grid cells
+        const occupied = new Set();
+
+        const startPos = [
+        { x: 8, y: 8 },
+        { x: 40, y: 8 },
+        { x: 8, y: 22 },
+        { x: 40, y: 22 },
+        ];
+
+        for (const pos of startPos) {
+        occupied.add(`${pos.x},${pos.y}`);
+        occupied.add(`${pos.x - 1},${pos.y}`);
+        occupied.add(`${pos.x - 2},${pos.y}`);
+        }
+
+        let placed = 0;
+        this.obstacles = [];
+        while (placed < maxObstacles) {
+        // Randomly choose block type 1x1, 1x2, 1x3, 2x1, 3x1
+        const blockTypes = [
+            [{ dx: 0, dy: 0 }], // 1x1
+            [
+            { dx: 0, dy: 0 },
+            { dx: 0, dy: 1 },
+            ], // 1x2
+            [
+            { dx: 0, dy: 0 },
+            { dx: 0, dy: 1 },
+            { dx: 0, dy: 2 },
+            ], // 1x3
+            [
+            { dx: 0, dy: 0 },
+            { dx: 1, dy: 0 },
+            ], // 2x1
+            [
+            { dx: 0, dy: 0 },
+            { dx: 1, dy: 0 },
+            { dx: 2, dy: 0 },
+            ], // 3x1
+        ];
+
+        const block = blockTypes[Math.floor(Math.random() * blockTypes.length)];
+
+        // Random position
+        const pos = {
+            x: Math.floor(Math.random() * this.gridWidth),
+            y: Math.floor(Math.random() * this.gridHeight),
+        };
+
+        // Check if block fits and is not occupied
+        let canplace = true;
+        for (const { dx, dy } of block) {
+            const key = `${pos.x + dx},${pos.y + dy}`;
+            if (
+            pos.x + dx < 0 ||
+            pos.x + dx >= this.gridWidth ||
+            pos.y + dy < 0 ||
+            pos.y + dy >= this.gridHeight ||
+            occupied.has(key)
+            ) {
+            canplace = false;
+            break;
+            }
+        }
+        if (!canplace) continue;
+
+        for (const { dx, dy } of block) {
+            this.obstacles.push({ x: pos.x + dx, y: pos.y + dy });
+            occupied.add(`${pos.x + dx},${pos.y + dy}`);
+            placed++;
+            if (placed >= maxObstacles) break;
+        }
+        }
     }
 
     spawnInitialFruits() {
         const fruitCount = Math.floor((this.minFruits + this.maxFruits) / 2);
         for (let i = 0; i < fruitCount; i++) {
-            this.spawnFruit();
+        this.spawnFruit();
         }
     }
 
@@ -408,16 +661,16 @@ class GameRoom {
         const type = Math.random() < 0.1 ? "bonus" : "normal";
 
         const fruit = {
-            id: `fruit_${Date.now()}_${Math.random().toString(36).slice(2)}`,
-            position: { x: cell.x, y: cell.y },
-            type: type,
-            points: type === "bonus" ? 3 : 1,
-            spawnTime: Date.now()
+        id: `fruit_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+        position: { x: cell.x, y: cell.y },
+        type: type,
+        points: type === "bonus" ? 3 : 1,
+        spawnTime: Date.now(),
         };
 
         this.fruits.push(fruit);
 
-        io.to(this.roomCode).emit('fruit:spawned', fruit);
+        io.to(this.roomCode).emit("fruit:spawned", fruit);
     }
 
     getEmptyCells() {
@@ -425,25 +678,30 @@ class GameRoom {
 
         // Mark player positions
         for (const player of this.players.values()) {
-            if (!player.isAlive) continue;
-            for (const segment of player.snakeBody) {
-                occupied.add(`${segment.x},${segment.y}`);
-            }
+        if (!player.isAlive) continue;
+        for (const segment of player.snakeBody) {
+            occupied.add(`${segment.x},${segment.y}`);
+        }
+        }
+
+        // Mark obstacle positions
+        for (const obstacle of this.obstacles) {
+        occupied.add(`${obstacle.x},${obstacle.y}`);
         }
 
         // Mark fruit positions
         for (const fruit of this.fruits) {
-            occupied.add(`${fruit.position.x},${fruit.position.y}`);
+        occupied.add(`${fruit.position.x},${fruit.position.y}`);
         }
 
         // Find empty cells
         const empty = [];
         for (let x = 0; x < this.gridWidth; x++) {
-            for (let y = 0; y < this.gridHeight; y++) {
-                if (!occupied.has(`${x},${y}`)) {
-                    empty.push({ x, y });
-                }
+        for (let y = 0; y < this.gridHeight; y++) {
+            if (!occupied.has(`${x},${y}`)) {
+            empty.push({ x, y });
             }
+        }
         }
 
         return empty;
@@ -451,50 +709,62 @@ class GameRoom {
 
     broadcastState() {
         const gameState = {
-            players: Array.from(this.players.values()).map(p => ({
-                id: p.id,
-                name: p.name,
-                isHost: p.isHost,
-                position: p.position,
-                direction: p.direction,
-                snakeBody: p.snakeBody,
-                score: p.score,
-                length: p.length,
-                speed: p.speed,
-                isAlive: p.isAlive,
-                colorHead: p.colorHead,
-                colorBody: p.colorBody,
-                inputSequence: p.inputSequence
-            })),
-            fruits: this.fruits,
-            timestamp: Date.now(),
-            sequence: this.stateSequence++
+        players: Array.from(this.players.values()).map((p) => ({
+            id: p.id,
+            name: p.name,
+            isHost: p.isHost,
+            position: p.position,
+            direction: p.direction,
+            snakeBody: p.snakeBody,
+            score: p.score,
+            length: p.length,
+            speed: p.speed,
+            isAlive: p.isAlive,
+            colorHead: p.colorHead,
+            colorBody: p.colorBody,
+            inputSequence: p.inputSequence,
+        })),
+        fruits: this.fruits,
+        timestamp: Date.now(),
+        sequence: this.stateSequence++,
+        gameEndTime: this.gameEndTime,
         };
-
-        io.to(this.roomCode).emit('game:state', gameState);
+        io.to(this.roomCode).emit("game:state", gameState);
     }
 
     handleGameEnd(winner) {
         // Broadcast final state before stopping
         this.broadcastState();
-        
+
         this.stop();
 
         const finalScores = Array.from(this.players.values())
-            .map(p => ({
-                id: p.id,
-                name: p.name,
-                score: p.score,
-                isAlive: p.isAlive,
-                isWinner: winner && p.id === winner.id
-            }))
-            .sort((a, b) => b.score - a.score);
+        .map((p) => ({
+            id: p.id,
+            name: p.name,
+            score: p.score,
+            isAlive: p.isAlive,
+            isWinner: winner && p.id === winner.id,
+        }))
+        .sort((a, b) => b.score - a.score);
 
-        io.to(this.roomCode).emit('game:ended', {
-            winner: winner ? winner.name : null,
-            scores: finalScores,
-            finalPlayers: Array.from(this.players.values())
+        io.to(this.roomCode).emit("game:ended", {
+        winner: winner ? winner.name : null,
+        scores: finalScores,
+        finalPlayers: Array.from(this.players.values()),
         });
+    }
+
+    getWinnerByScore() {
+        let winner = null;
+        let maxScore = 0;
+        for (const player of this.players.values()) {
+        if (player.score > maxScore) {
+            maxScore = player.score;
+            winner = player;
+        }
+        }
+        return winner;
     }
 
     handlePlayerInput(playerId, input) {
@@ -507,12 +777,12 @@ class GameRoom {
 
     pause(pausedByName) {
         this.isPaused = true;
-        io.to(this.roomCode).emit('game:paused', { pausedBy: pausedByName });
+        io.to(this.roomCode).emit("game:paused", { pausedBy: pausedByName });
     }
 
     resume(resumedByName) {
         this.isPaused = false;
-        io.to(this.roomCode).emit('game:resumed', { resumedBy: resumedByName });
+        io.to(this.roomCode).emit("game:resumed", { resumedBy: resumedByName });
     }
 }
 
@@ -603,7 +873,7 @@ io.on("connection", (socket) => {
 
     // Handle game start
     socket.on("game:start", (data) => {
-        const { roomCode, gameMode } = data;
+        const { roomCode, gameMode, obstaclesEnabled, respawnMode } = data;
 
         if (!rooms.has(roomCode)) {
             socket.emit("error", "Room not found");
@@ -611,7 +881,7 @@ io.on("connection", (socket) => {
         }
 
         // Create new game room
-        const gameRoom = new GameRoom(roomCode, gameMode);
+        const gameRoom = new GameRoom(roomCode, gameMode, { obstaclesEnabled, respawnMode });
         gameRooms.set(roomCode, gameRoom);
 
         // Add all players to game
@@ -633,9 +903,13 @@ io.on("connection", (socket) => {
             hostId: socket.userData.id,
             gridWidth: gameRoom.gridWidth,
             gridHeight: gameRoom.gridHeight,
+            obstaclesEnabled: gameRoom.obstaclesEnabled,
+            respawnMode: gameRoom.respawnMode,
+            gameEndTime: gameRoom.gameEndTime,
             initialState: {
                 players: Array.from(gameRoom.players.values()),
-                fruits: gameRoom.fruits
+                fruits: gameRoom.fruits,
+                obstacles: gameRoom.obstacles
             }
         });
 
@@ -664,7 +938,8 @@ io.on("connection", (socket) => {
             gridHeight: gameRoom.gridHeight,
             initialState: {
                 players: Array.from(gameRoom.players.values()),
-                fruits: gameRoom.fruits
+                fruits: gameRoom.fruits,
+                obstacles: gameRoom.obstacles
             }
         });
 
