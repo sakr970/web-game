@@ -38,7 +38,7 @@ const Game: React.FC<GameProps> = ({
   // Game state
   const [players, setPlayers] = useState(initialPlayers);
   const [fruits, setFruits] = useState(initialFruits);
-  const [obstacles, setObstacles] = useState<Obstacles[]>([]);
+  const [obstacles, setObstacles] = useState<Obstacles[]>(environment.obstacles || []);
   const [timeLeft, setTimeLeft] = useState<number | null>(typeof gameEndTime === "number" ? gameEndTime - Date.now() : null);
   const [gameEnded, setGameEnded] = useState(false);
   const [winner, setWinner] = useState<string | null>(null);
@@ -120,10 +120,10 @@ const Game: React.FC<GameProps> = ({
     }
 
     // Update obstacles if changed
-    if (state.obstacles) {
-      setObstacles(state.obstacles);
+    if (environment.obstacles) {
+      setObstacles(environment.obstacles);
     }
-  }, [currentPlayerId, addState, isMultiplayer]);
+  }, [currentPlayerId, addState, isMultiplayer, environment.obstacles]);
 
   const handleFruitSpawned = useCallback((fruit: Fruit) => {
     setFruits(prev => [...prev, fruit]);
@@ -600,91 +600,98 @@ const Game: React.FC<GameProps> = ({
   }, [gridWidth, gridHeight, responsiveSize.cellSize, registerCell]);
 
   return (
-      <div className="game-wrapper">
-        <Overlay 
+    <div className="game-wrapper">
+      <Overlay
+        currentPlayerId={currentPlayerId}
+        scores={players.map((p) => ({ id: p.id, score: p.score }))}
+        onPause={handlePause}
+        onResume={handleResume}
+        roomCode={roomCode}
+        isMultiplayer={isMultiplayer}
+      />
+
+      <div className="game-info">
+        <div className="game-info-header">
+          <h3>
+            Snake Battle - {environment.gameMode.toUpperCase()} Mode -{" "}
+            {gameEndTime && timeLeft !== null && timeLeft > 0 && (
+              <span>
+                Time Left: {Math.floor(timeLeft / 60000)}:
+                {String(Math.floor((timeLeft % 60000) / 1000)).padStart(2, "0")}
+              </span>
+            )}
+          </h3>
+        </div>
+        <div className="players-status">
+          {players.map((player) => {
+            const isCurrentPlayer = player.id === currentPlayerId;
+            const className = `player-status ${
+              isCurrentPlayer ? "current" : ""
+            } ${!player.isAlive ? "eliminated" : ""}`;
+
+            return (
+              <div key={player.id} className={className}>
+                <strong>{player.name}</strong>
+                {isCurrentPlayer && " (You)"}
+                <br />
+                Score: {player.score} | Length: {player.length}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="game-container">
+        <div
+          className={`game-grid performance-mode ${
+            !gameEnded ? "playing" : ""
+          }`}
+          style={useMemo(
+            () => ({
+              display: "grid",
+              gridTemplateColumns: `repeat(${gridWidth}, ${responsiveSize.cellSize}px)`,
+              gridTemplateRows: `repeat(${gridHeight}, ${responsiveSize.cellSize}px)`,
+              gap: "0px",
+              backgroundColor: "#111",
+              border: "2px solid #333",
+              borderRadius: "8px",
+            }),
+            [gridWidth, gridHeight, responsiveSize.cellSize]
+          )}
+        >
+          {obstacles.map((obstacle, index) => (
+            <div
+              key={`obstacle-${obstacle.x}-${obstacle.y}-${index}`}
+              className="game-cell obstacle-cell"
+              style={{
+                width: `${responsiveSize.cellSize}px`,
+                height: `${responsiveSize.cellSize}px`,
+                position: "absolute",
+                left: obstacle.x * responsiveSize.cellSize,
+                top: obstacle.y * responsiveSize.cellSize,
+                backgroundColor: "#e2e2e2ff",
+                border: "2px solid #c9ff33ff",
+                borderRadius: "4px",
+                zIndex: 20,
+                opacity: 1,
+              }}
+            />
+          ))}
+          {gridCells}
+        </div>
+      </div>
+
+      {gameEnded && (
+        <GameOverOverlay
+          winner={winner}
+          players={players}
+          onReturnToLobby={onReturnToLobby}
+          onQuit={onQuit}
           currentPlayerId={currentPlayerId}
-          scores={players.map(p => ({ id: p.id, score: p.score }))}
-          onPause={handlePause}
-          onResume={handleResume}
-          roomCode={roomCode}
           isMultiplayer={isMultiplayer}
         />
-
-        <div className="game-info">
-          <div className="game-info-header">
-            <h3>
-              Snake Battle - {environment.gameMode.toUpperCase()} Mode -{" "}
-              {gameEndTime && timeLeft !== null && timeLeft > 0 && (
-                <span>
-                  Time Left: {Math.floor(timeLeft / 60000)}:
-                  {String(Math.floor((timeLeft % 60000) / 1000)).padStart(2, "0")}
-                </span>
-              )}
-            </h3>
-          </div>
-          <div className="players-status">
-            {players.map((player) => {
-              const isCurrentPlayer = player.id === currentPlayerId;
-              const className = `player-status ${isCurrentPlayer ? "current" : ""} ${!player.isAlive ? "eliminated" : ""}`;
-
-              return (
-                <div key={player.id} className={className}>
-                  <strong>{player.name}</strong>
-                  {isCurrentPlayer && " (You)"}
-                  <br />
-                  Score: {player.score} | Length: {player.length}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="game-container">
-          <div
-              className={`game-grid performance-mode ${!gameEnded ? "playing" : ""}`}
-              style={useMemo(() => ({
-                display: "grid",
-                gridTemplateColumns: `repeat(${gridWidth}, ${responsiveSize.cellSize}px)`,
-                gridTemplateRows: `repeat(${gridHeight}, ${responsiveSize.cellSize}px)`,
-                gap: "0px",
-                backgroundColor: "#111",
-                border: "2px solid #333",
-                borderRadius: "8px",
-              }), [gridWidth, gridHeight, responsiveSize.cellSize])}
-          >
-            {obstacles.map((obstacle, index) => (
-              <div
-                key={`obstacle-${obstacle.x}-${obstacle.y}-${index}`}
-                className="game-cell obstacle-cell"
-                style={{
-                  width: `${responsiveSize.cellSize}px`,
-                  height: `${responsiveSize.cellSize}px`,
-                  position: "absolute",
-                  left: obstacle.x * responsiveSize.cellSize,
-                  top: obstacle.y * responsiveSize.cellSize,
-                  backgroundColor: "#333",
-                  border: "2px solid #ff3333",
-                  borderRadius: "4px",
-                  zIndex: 2,
-                  opacity: 1,
-                }}
-              />
-            ))}
-            {gridCells}
-          </div>
-        </div>
-
-        {gameEnded && (
-            <GameOverOverlay
-                winner={winner}
-                players={players}
-                onReturnToLobby={onReturnToLobby}
-                onQuit={onQuit}
-                currentPlayerId={currentPlayerId}
-                isMultiplayer={isMultiplayer}
-            />
-        )}
-      </div>
+      )}
+    </div>
   );
 };
 
