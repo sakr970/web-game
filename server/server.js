@@ -77,7 +77,7 @@ class GameRoom {
             { x: 40, y: 22, direction: "left" },
         ];
 
-        const colors = ["#4CAF50", "#2196F3", "#FF9800", "#E91E63"];
+        // const colors = ["#4CAF50", "#2196F3", "#FF9800", "#E91E63"];
         const index = this.players.size;
         const startPos = startPositions[index % startPositions.length];
 
@@ -105,8 +105,8 @@ class GameRoom {
         moveInterval: this.initialMoveInterval,
         ticksSinceLastMove: 0,
         isAlive: true,
-        colorHead: colors[index % colors.length],
-        colorBody: colors[index % colors.length],
+        colorHead: playerData.colorHead,
+        colorBody: playerData.colorHead,
         lastMoveTime: Date.now(),
         inputSequence: 0,
         };
@@ -814,6 +814,7 @@ io.on("connection", (socket) => {
             roomCode,
             id: player.id,
             name: player.name,
+            color: player.colorHead,
             isHost: true
         };
 
@@ -851,6 +852,10 @@ io.on("connection", (socket) => {
             socket.emit("error", "Player name already exists in this room");
             return;
         }
+        if (roomPlayers.some((p) => p.colorHead === player.color)) {
+          socket.emit("error", "Color already taken. Please choose another.");
+          return;
+        }
 
         // Check if this player was already the host (for rejoin after game)
         const wasHost = player.isHost || false;
@@ -859,6 +864,7 @@ io.on("connection", (socket) => {
             roomCode,
             id: player.id,
             name: player.name,
+            color: player.color,
             isHost: wasHost
         };
 

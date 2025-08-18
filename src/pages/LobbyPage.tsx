@@ -5,6 +5,16 @@ import {useSocket} from '../hooks/useSocket';
 
 const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 4;
+const COLOR_OPTIONS = [
+  { name: "Red", value: "#E53935" },
+  { name: "Blue", value: "#1E88E5" },
+  { name: "Green", value: "#43A047" },
+  { name: "Yellow", value: "#FDD835" },
+  { name: "Purple", value: "#8E24AA" },
+  { name: "Orange", value: "#FB8C00" },
+  { name: "Teal", value: "#00897B" },
+  { name: "Pink", value: "#D81B60" },
+];
 
 function generateRoomCode() {
     // Always 6 digits, easy to type
@@ -19,6 +29,7 @@ function LobbyPage() {
     const [roomCode, setRoomCode] = useState<string>("");
     const [players, setPlayers] = useState<LobbyPlayer[]>([]); // Changed to LobbyPlayer[]
     const [nameInput, setNameInput] = useState(localStorage.getItem("name") || "");
+    const [selectedColor, setSelectedColor] = useState<string>(localStorage.getItem("selectedColor") || ""); // Player color
     const [joinCodeInput, setJoinCodeInput] = useState("");
     const [currentId, setCurrentId] = useState<string | null>(null);
     const [error, setError] = useState("");
@@ -41,6 +52,32 @@ function LobbyPage() {
 
     // Ref to keep track of players array
     const playersRef = useRef<LobbyPlayer[]>([]);
+
+    // Keep track of taken and available colors
+    const takenColors = players.map(p => p.color).filter(Boolean);
+    const isColorTaken = (color: string) => takenColors.includes(color);
+
+    function ColorSwatch({ color, selected, disabled, onClick }: { color: string, selected: boolean, disabled: boolean, onClick: () => void }) {
+        return (
+            <button
+                type="button"
+                style={{
+                    background: color,
+                    border: selected ? "3px solid #222" : "2px solid #ccc",
+                    opacity: disabled ? 0.3 : 1,
+                    width: 32,
+                    height: 32,
+                    borderRadius: "50%",
+                    margin: 4,
+                    cursor: disabled ? "not-allowed" : "pointer",
+                    outline: selected ? "2px solid #007bff" : "none",
+                }}
+                disabled={disabled}
+                onClick={onClick}
+                aria-label={color}
+            />
+        );
+    }
 
     useEffect(() => {
         const lobbyData = location.state as {
@@ -233,9 +270,26 @@ function LobbyPage() {
                         />
                     </label>
 
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "8px 0" }}>
+                        {COLOR_OPTIONS.map(opt => (
+                            <ColorSwatch
+                                key={opt.value}
+                                color={opt.value}
+                                selected={selectedColor === opt.value}
+                                disabled={isColorTaken(opt.value) && selectedColor !== opt.value}
+                                onClick={() => {
+                                    if (!isColorTaken(opt.value) || selectedColor === opt.value) {
+                                        setSelectedColor(opt.value);
+                                        localStorage.setItem("selectedColor", opt.value);
+                                    }
+                                }}
+                            />
+                        ))}
+                    </div>
+
                     <button
-                        className={nameInput.trim() ? "navButtonGreen" : "navButtonDisabled"}
-                        disabled={!nameInput.trim()}
+                        className={nameInput.trim() && selectedColor ? "navButtonGreen" : "navButtonDisabled"}
+                        disabled={!nameInput.trim() || !selectedColor}
                         onClick={() => {
                             const code = generateRoomCode();
                             const id = Math.random().toString(36).slice(2);
@@ -245,7 +299,7 @@ function LobbyPage() {
                             // Emit event to create room on the server
                             socket?.emit("room:create", {
                                 roomCode: code,
-                                player: {id, name: nameInput.trim(), isHost: true},
+                                player: {id, name: nameInput.trim(), isHost: true, colorHead: selectedColor, colorBody: selectedColor},
                             });
                             navigate("/lobby/room");
                             setError("");
@@ -280,6 +334,24 @@ function LobbyPage() {
                             placeholder="Enter your name"
                         />
                     </label>
+
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "8px 0" }}>
+                        {COLOR_OPTIONS.map(opt => (
+                            <ColorSwatch
+                                key={opt.value}
+                                color={opt.value}
+                                selected={selectedColor === opt.value}
+                                disabled={isColorTaken(opt.value) && selectedColor !== opt.value}
+                                onClick={() => {
+                                    if (!isColorTaken(opt.value) || selectedColor === opt.value) {
+                                        setSelectedColor(opt.value);
+                                        localStorage.setItem("selectedColor", opt.value);
+                                    }
+                                }}
+                            />
+                        ))}
+                    </div>
+
                     <label>
                         Room Code:
                         <input
@@ -292,11 +364,11 @@ function LobbyPage() {
                     </label>
                     <button
                         className={
-                            nameInput.trim() && joinCodeInput.trim()
+                            nameInput.trim() && joinCodeInput.trim() && selectedColor
                                 ? "navButtonBlue"
                                 : "navButtonDisabled"
                         }
-                        disabled={!nameInput.trim() || !joinCodeInput.trim()}
+                        disabled={!nameInput.trim() || !joinCodeInput.trim() || !selectedColor}
                         onClick={() => {
                             if (!nameInput.trim() || !joinCodeInput.trim()) {
                                 setError("Please enter both name and room code.");
@@ -311,7 +383,7 @@ function LobbyPage() {
                             // Emit event to join room on the server
                             socket?.emit("room:join", {
                                 roomCode: joinCodeInput.trim(),
-                                player: {id, name: nameInput.trim(), isHost: false},
+                                player: {id, name: nameInput.trim(), isHost: false, colorHead: selectedColor, colorBody: selectedColor},
                             });
                             navigate("/lobby/room");
                             setError("");
@@ -361,11 +433,17 @@ function LobbyPage() {
                         Room Code: <b>{roomCode}</b>
                     </div>
                     {players.map((p) => (
-                        <span key={p.id} className="gridcolumn">
-                            {p.name}{" "}
-                            {p.isHost && (
-                                <span style={{ color: "#007bff" }}>(Host)</span>
-                            )}
+                        <span key={p.id} className="gridcolumn" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                            <span style={{
+                                backgroundColor: p.color,
+                                width: 18,
+                                height: 18,
+                                borderRadius: "50%",
+                                display: "inline-block",
+                                border: "2px solid #222"
+                            }}/>
+                            <span style={{ color: p.color, fontWeight: "bold" }}>{p.name}</span>
+                            {p.isHost && (<span style={{ color: "#007bff" }}>(Host)</span>)}
                         </span>
                     ))}
                     {isCurrentUserHost && (

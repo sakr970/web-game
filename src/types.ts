@@ -79,6 +79,7 @@ export interface LobbyPlayer {
   id: string;
   name: string;
   isHost: boolean;
+  color: string;
 }
 
 // export interface Room {
