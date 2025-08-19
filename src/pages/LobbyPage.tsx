@@ -28,8 +28,8 @@ function LobbyPage() {
     const currentStep = step || "choose";
     const [roomCode, setRoomCode] = useState<string>("");
     const [players, setPlayers] = useState<LobbyPlayer[]>([]); // Changed to LobbyPlayer[]
-    const [nameInput, setNameInput] = useState(localStorage.getItem("name") || "");
-    const [selectedColor, setSelectedColor] = useState<string>(localStorage.getItem("selectedColor") || ""); // Player color
+    const [nameInput, setNameInput] = useState("");
+    const [selectedColor, setSelectedColor] = useState(""); // Player color
     const [joinCodeInput, setJoinCodeInput] = useState("");
     const [currentId, setCurrentId] = useState<string | null>(null);
     const [error, setError] = useState("");
@@ -54,7 +54,7 @@ function LobbyPage() {
     const playersRef = useRef<LobbyPlayer[]>([]);
 
     // Keep track of taken and available colors
-    const takenColors = players.map(p => p.color).filter(Boolean);
+    const takenColors = players.map(p => p.colorHead).filter(Boolean);
     const isColorTaken = (color: string) => takenColors.includes(color);
 
     function ColorSwatch({ color, selected, disabled, onClick }: { color: string, selected: boolean, disabled: boolean, onClick: () => void }) {
@@ -435,14 +435,14 @@ function LobbyPage() {
                     {players.map((p) => (
                         <span key={p.id} className="gridcolumn" style={{ display: "flex", alignItems: "center", gap: 8 }}>
                             <span style={{
-                                backgroundColor: p.color,
+                                backgroundColor: p.colorHead,
                                 width: 18,
                                 height: 18,
                                 borderRadius: "50%",
                                 display: "inline-block",
                                 border: "2px solid #222"
                             }}/>
-                            <span style={{ color: p.color, fontWeight: "bold" }}>{p.name}</span>
+                            <span style={{ color: p.colorHead, fontWeight: "bold" }}>{p.name}</span>
                             {p.isHost && (<span style={{ color: "#007bff" }}>(Host)</span>)}
                         </span>
                     ))}

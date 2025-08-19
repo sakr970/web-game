@@ -852,7 +852,7 @@ io.on("connection", (socket) => {
             socket.emit("error", "Player name already exists in this room");
             return;
         }
-        if (roomPlayers.some((p) => p.colorHead === player.color)) {
+        if (roomPlayers.some((p) => p.colorHead === player.colorHead)) {
           socket.emit("error", "Color already taken. Please choose another.");
           return;
         }
