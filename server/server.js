@@ -814,7 +814,8 @@ io.on("connection", (socket) => {
             roomCode,
             id: player.id,
             name: player.name,
-            color: player.colorHead,
+            colorHead: player.colorHead,
+            colorBody: player.colorHead,
             isHost: true
         };
 
@@ -864,7 +865,8 @@ io.on("connection", (socket) => {
             roomCode,
             id: player.id,
             name: player.name,
-            color: player.color,
+            colorHead: player.colorHead,
+            colorBody: player.colorHead,
             isHost: wasHost
         };
 
@@ -1064,7 +1066,9 @@ function getRoomUsersData(roomCode) {
             players.push({
                 id: socket.userData.id,
                 name: socket.userData.name,
-                isHost: socket.userData.isHost || false
+                isHost: socket.userData.isHost || false,
+                colorHead: socket.userData.colorHead,
+                colorBody: socket.userData.colorHead,
             });
         }
     }

@@ -6,14 +6,14 @@ import {useSocket} from '../hooks/useSocket';
 const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 4;
 const COLOR_OPTIONS = [
-  { name: "Red", value: "#E53935" },
-  { name: "Blue", value: "#1E88E5" },
-  { name: "Green", value: "#43A047" },
-  { name: "Yellow", value: "#FDD835" },
-  { name: "Purple", value: "#8E24AA" },
-  { name: "Orange", value: "#FB8C00" },
-  { name: "Teal", value: "#00897B" },
-  { name: "Pink", value: "#D81B60" },
+   "#E53935",
+   "#1E88E5",
+   "#43A047",
+   "#FDD835",
+   "#8E24AA",
+   "#FB8C00",
+   "#00897B",
+   "#D81B60",
 ];
 
 function generateRoomCode() {
@@ -65,8 +65,8 @@ function LobbyPage() {
                     background: color,
                     border: selected ? "3px solid #222" : "2px solid #ccc",
                     opacity: disabled ? 0.3 : 1,
-                    width: 32,
-                    height: 32,
+                    width: 52,
+                    height: 52,
                     borderRadius: "50%",
                     margin: 4,
                     cursor: disabled ? "not-allowed" : "pointer",
@@ -270,19 +270,14 @@ function LobbyPage() {
                         />
                     </label>
 
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "8px 0" }}>
+                    <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
                         {COLOR_OPTIONS.map(opt => (
                             <ColorSwatch
-                                key={opt.value}
-                                color={opt.value}
-                                selected={selectedColor === opt.value}
-                                disabled={isColorTaken(opt.value) && selectedColor !== opt.value}
-                                onClick={() => {
-                                    if (!isColorTaken(opt.value) || selectedColor === opt.value) {
-                                        setSelectedColor(opt.value);
-                                        localStorage.setItem("selectedColor", opt.value);
-                                    }
-                                }}
+                                key={opt}
+                                color={opt}
+                                selected={selectedColor === opt}
+                                disabled={isColorTaken(opt)}
+                                onClick={() => setSelectedColor(opt)}
                             />
                         ))}
                     </div>
@@ -299,7 +294,7 @@ function LobbyPage() {
                             // Emit event to create room on the server
                             socket?.emit("room:create", {
                                 roomCode: code,
-                                player: {id, name: nameInput.trim(), isHost: true, colorHead: selectedColor, colorBody: selectedColor},
+                                player: {id, name: nameInput.trim(), isHost: true, colorHead: selectedColor},
                             });
                             navigate("/lobby/room");
                             setError("");
@@ -335,19 +330,14 @@ function LobbyPage() {
                         />
                     </label>
 
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "8px 0" }}>
+                    <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
                         {COLOR_OPTIONS.map(opt => (
                             <ColorSwatch
-                                key={opt.value}
-                                color={opt.value}
-                                selected={selectedColor === opt.value}
-                                disabled={isColorTaken(opt.value) && selectedColor !== opt.value}
-                                onClick={() => {
-                                    if (!isColorTaken(opt.value) || selectedColor === opt.value) {
-                                        setSelectedColor(opt.value);
-                                        localStorage.setItem("selectedColor", opt.value);
-                                    }
-                                }}
+                                key={opt}
+                                color={opt}
+                                selected={selectedColor === opt}
+                                disabled={isColorTaken(opt)}
+                                onClick={() => setSelectedColor(opt)}
                             />
                         ))}
                     </div>
@@ -383,7 +373,7 @@ function LobbyPage() {
                             // Emit event to join room on the server
                             socket?.emit("room:join", {
                                 roomCode: joinCodeInput.trim(),
-                                player: {id, name: nameInput.trim(), isHost: false, colorHead: selectedColor, colorBody: selectedColor},
+                                player: {id, name: nameInput.trim(), isHost: false, colorHead: selectedColor},
                             });
                             navigate("/lobby/room");
                             setError("");
@@ -432,20 +422,48 @@ function LobbyPage() {
                     <div>
                         Room Code: <b>{roomCode}</b>
                     </div>
-                    {players.map((p) => (
-                        <span key={p.id} className="gridcolumn" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                            <span style={{
-                                backgroundColor: p.colorHead,
-                                width: 18,
-                                height: 18,
-                                borderRadius: "50%",
-                                display: "inline-block",
-                                border: "2px solid #222"
-                            }}/>
-                            <span style={{ color: p.colorHead, fontWeight: "bold" }}>{p.name}</span>
-                            {p.isHost && (<span style={{ color: "#007bff" }}>(Host)</span>)}
+                    <div
+                        className="playerList"
+                        style={{
+                            border: "1px solid #ffffffff",
+                            borderRadius: "10px",
+                            padding: "10px",
+                            position: "relative"
+                        }}>
+                        <span style={{
+                            position: "absolute",
+                            top: "-12px",
+                            left: "30px",
+                            color: "#fff",
+                            padding: "0 5px",
+                            fontSize: "14px"
+                        }}>
+                            Players
                         </span>
-                    ))}
+                        {players.map((player) => (
+                            <div
+                                key={player.id}
+                                className="gridcolumn"
+                                style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: 8,
+                                    marginLeft: 200
+                                }}>
+                                <span style={{
+                                    background: player.colorHead,
+                                    width: 20,
+                                    height: 20,
+                                    borderRadius: "50%",
+                                    display: "inline-block",
+                                    border: "2px solid #ffffffff"
+                                }}/>
+                                <span style={{ fontWeight: "bold" }}>{player.name}</span>
+                                {player.isHost && (<span style={{ color: "#007bff" }}>(Host)</span>)}
+                            </div>
+                        ))}
+                    </div>
+
                     {isCurrentUserHost && (
                         <div className="grid gap1em">
                             <label>Game Mode:</label>
