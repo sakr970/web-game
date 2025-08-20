@@ -998,6 +998,9 @@ io.on("connection", (socket) => {
             gameRooms.delete(roomCode);
         }
 
+        const roomPlayers = getRoomUsersData(roomCode);
+        io.to(roomCode).emit("player:update", roomPlayers);
+
         io.to(roomCode).emit("game:returnToLobby");
         console.log(`Room ${roomCode} returned to lobby`);
     });
@@ -1068,7 +1071,7 @@ function getRoomUsersData(roomCode) {
                 name: socket.userData.name,
                 isHost: socket.userData.isHost || false,
                 colorHead: socket.userData.colorHead,
-                colorBody: socket.userData.colorHead,
+                colorBody: socket.userData.colorBody,
             });
         }
     }
