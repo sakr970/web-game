@@ -73,33 +73,36 @@ const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onR
   const startTimeRef = useRef<number>(Date.now());
   const animationFrameRef = useRef<number | undefined>(undefined);
   const timerElementRef = useRef<HTMLDivElement>(null);
-  const initialTime = parseInt(localStorage.getItem("gameLength") || "300", 10);
   
   useEffect(() => {
     if (!paused) {
       const updateTimer = () => {
         const elapsed = Math.floor((Date.now() - startTimeRef.current) / 1000);
-        const timeLeft = Math.max(0, initialTime - elapsed);
-        
+        const minutes = Math.floor(elapsed / 60);
+        const seconds = elapsed % 60;
+
+        const formattedTime = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+
         // Direct DOM update - bypasses React entirely
         if (timerElementRef.current) {
-          timerElementRef.current.textContent = `Time: ${timeLeft}s`;
+          timerElementRef.current.textContent = `Time: ${formattedTime}`;
         }
-        
-        if (timeLeft > 0) {
-          animationFrameRef.current = requestAnimationFrame(updateTimer);
+        animationFrameRef.current = requestAnimationFrame(updateTimer);
+      };
+
+      const delayTimeout = setTimeout(() => {
+        startTimeRef.current = Date.now();
+        animationFrameRef.current = requestAnimationFrame(updateTimer);
+      }, 3000);
+
+      return () => {
+        clearTimeout(delayTimeout);
+        if (animationFrameRef.current !== undefined) {
+          cancelAnimationFrame(animationFrameRef.current);
         }
       };
-      
-      animationFrameRef.current = requestAnimationFrame(updateTimer);
     }
-
-    return () => {
-      if (animationFrameRef.current !== undefined) {
-        cancelAnimationFrame(animationFrameRef.current);
-      }
-    };
-  }, [paused, initialTime]);
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -115,7 +118,7 @@ const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onR
 
   return (
     <div className="overlay gridColumn">
-      <div className="flexCenter" ref={timerElementRef}>Time: {initialTime}s</div>
+      <div className="flexCenter" ref={timerElementRef}>Time: 00:00</div>
       <div className="flexCenter">Points: {currentPlayerScore}</div>
       <button className="navButtonGrey" onClick={togglePause}>
         | |
