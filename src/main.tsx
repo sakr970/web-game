@@ -11,12 +11,14 @@ import { SelectedOptions } from './components/SelectedOptions.tsx';
 import Options from "./pages/Options.tsx";
 import Solo from "./pages/Solo.tsx";
 import {SocketProvider} from "./utils/SocketContext.tsx";
+import GlobalMusic from "./components/GlobalMusic";
 
 createRoot(document.getElementById('root')!).render(
     <StrictMode>
         <SocketProvider>
             <SelectedOptions>
                 <Router>
+                        <GlobalMusic />
                     <Routes>
                         <Route path="/" element={<LandingPage/>}/>
                         <Route path="/home/:step?" element={<HomePage/>}/>
