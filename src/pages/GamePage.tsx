@@ -85,7 +85,8 @@ const GamePage: React.FC = () => {
             const lobbyPlayers: LobbyPlayer[] = gameState?.players.map(p => ({
                 id: p.id,
                 name: p.name,
-                isHost: p.isHost
+                isHost: p.isHost,
+                colorHead: p.colorHead,
             })) || [];
 
             navigate("/lobby/room", {
