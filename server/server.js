@@ -727,6 +727,7 @@ class GameRoom {
         fruits: this.fruits,
         timestamp: Date.now(),
         sequence: this.stateSequence++,
+        gameStartTime: this.gameStartTime,
         gameEndTime: this.gameEndTime,
         };
         io.to(this.roomCode).emit("game:state", gameState);

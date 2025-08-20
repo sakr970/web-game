@@ -432,7 +432,7 @@ function LobbyPage() {
                         }}>
                         <span style={{
                             position: "absolute",
-                            top: "-12px",
+                            top: "-20px",
                             left: "30px",
                             color: "#fff",
                             padding: "0 5px",
