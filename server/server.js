@@ -479,7 +479,7 @@ class GameRoom {
         if (this.respawnMode) {
         setTimeout(() => {
             this._respawnPlayer(player);
-        }, 1000); // 1 sec delay before respawn
+        }, 500); // 500 ms delay before respawn
         }
 
         io.to(this.roomCode).emit("player:died", {
@@ -923,6 +923,68 @@ io.on("connection", (socket) => {
         });
 
         console.log(`Game started in room ${roomCode}`);
+    });
+
+    // Handle game restart
+    socket.on("game:restart", (data) => {
+        const { roomCode } = data;
+
+        if (!rooms.has(roomCode)) {
+        socket.emit("error", "Room not found");
+        return;
+        }
+
+        const gameRoom = gameRooms.get(roomCode);
+        if (!gameRoom) {
+            socket.emit("error", "Game not found");
+            return;
+        }
+
+        // Reuse existing game config
+        const { gameMode, obstaclesEnabled, respawnMode } = gameRoom;
+
+        // Create new game room
+        const newGameRoom = new GameRoom(roomCode, gameMode, { obstaclesEnabled, respawnMode });
+        gameRooms.set(roomCode, newGameRoom);
+
+        // Add all players to game
+        const roomPlayers = getRoomUsersData(roomCode);
+        for (const playerData of roomPlayers) {
+            newGameRoom.addPlayer(
+                getSocketIdByPlayerId(roomCode, playerData.id), playerData);
+        }
+
+        // Clear previous game state
+        newGameRoom.fruits = [];
+        newGameRoom.obstacles = [];
+        io.to(roomCode).emit("game:mapUpdate", {
+            fruits: newGameRoom.fruits,
+            obstacles: newGameRoom.obstacles
+        });
+
+        if (newGameRoom.obstaclesEnabled) newGameRoom.generateObstacles();
+        newGameRoom.spawnInitialFruits();
+
+        // Start the game
+        newGameRoom.start();
+
+        io.to(roomCode).emit("game:started", {
+            roomCode,
+            gameMode: newGameRoom.gameMode,
+            hostId: socket.userData.id,
+            gridWidth: newGameRoom.gridWidth,
+            gridHeight: newGameRoom.gridHeight,
+            obstaclesEnabled: newGameRoom.obstaclesEnabled,
+            respawnMode: newGameRoom.respawnMode,
+            gameEndTime: newGameRoom.gameEndTime,
+            initialState: {
+                players: Array.from(newGameRoom.players.values()),
+                fruits: newGameRoom.fruits,
+                obstacles: newGameRoom.obstacles
+            }
+        });
+        io.to(roomCode).emit("game:resumed", {resumedBy: socket.userData.name});
+        console.log(`Game restarted in room ${roomCode}`);
     });
 
     socket.on("game:requestState", (data) => {

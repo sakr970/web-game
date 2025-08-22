@@ -9,6 +9,7 @@ interface OverlayProps {
   onResume?: () => void;
   roomCode?: string;
   isMultiplayer?: boolean;
+  onRestart?: () => void;
 }
 
 const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onResume, roomCode, isMultiplayer }) => {
@@ -38,6 +39,13 @@ const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onR
     }
   };
 
+  const handleRestart = () => {
+    if (isMultiplayer && roomCode && socket) {
+      socket.emit("game:restart", { roomCode }); // Notify server to restart game 
+    }
+    setPaused(false);
+  };
+
   // Listen for server pause/resume events
   useEffect(() => {
     if (!socket || !isMultiplayer) return;
@@ -56,10 +64,12 @@ const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onR
 
     socket.on("game:paused", handlePaused);
     socket.on("game:resumed", handleResumed);
+    socket.on("game:restarted", handleRestart);
 
     return () => {
       socket.off("game:paused", handlePaused);
       socket.off("game:resumed", handleResumed);
+      socket.off("game:restarted", handleRestart);
     };
   }, [socket, isMultiplayer, onPause, onResume]);
 
@@ -118,23 +128,28 @@ const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onR
 
   return (
     <div className="overlay gridColumn">
-      <div className="flexCenter" ref={timerElementRef}>Time: 00:00</div>
+      <div className="flexCenter" ref={timerElementRef}>
+        Time: 00:00
+      </div>
       <div className="flexCenter">Points: {currentPlayerScore}</div>
       <button className="navButtonGrey" onClick={togglePause}>
         | |
       </button>
 
-      {paused && <PauseMenu 
-        onResume={() => {
-          if (isMultiplayer && roomCode && socket) {
-            socket.emit("game:resume", { roomCode });
-          } else {
-            setPaused(false);
-            if (onResume) onResume();
-          }
-        }}
-        pausedByName={pausedByName}
-      />}
+      {paused && (
+        <PauseMenu
+          onResume={() => {
+            if (isMultiplayer && roomCode && socket) {
+              socket.emit("game:resume", { roomCode });
+            } else {
+              setPaused(false);
+              if (onResume) onResume();
+            }
+          }}
+          onRestart={handleRestart}
+          pausedByName={pausedByName}
+        />
+      )}
     </div>
   );
 };

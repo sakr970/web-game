@@ -31,14 +31,12 @@ const Game: React.FC<GameProps> = ({
                                      isMultiplayer = false,
                                      onReturnToLobby,
                                      onQuit,
-                                     gameEndTime,
                                      inputLocked = false,
                                    }) => {
   // Game state
   const [players, setPlayers] = useState(initialPlayers);
   const [fruits, setFruits] = useState(initialFruits);
   const [obstacles, setObstacles] = useState<Obstacles[]>(environment.obstacles || []);
-  const [timeLeft, setTimeLeft] = useState<number | null>(typeof gameEndTime === "number" ? gameEndTime - Date.now() : null);
   const [gameEnded, setGameEnded] = useState(false);
   const [winner, setWinner] = useState<string | null>(null);
   const [isPaused, setIsPaused] = useState(false);
@@ -208,16 +206,6 @@ const Game: React.FC<GameProps> = ({
     onGameEnded: handleGameEnded,
     onPlayerRespawned: handlePlayerRespawned
   });
-    
-    useEffect(() => {
-        if (!gameEndTime) return;
-        const interval = setInterval(() => {
-            const timeLeft = gameEndTime - Date.now();
-            setTimeLeft(timeLeft > 0 ? timeLeft : 0);
-        }, 1000);
-
-        return () => clearInterval(interval);
-    }, [gameEndTime]);
 
   // ============================================
   // Initialize fruits for single player
@@ -407,6 +395,15 @@ const Game: React.FC<GameProps> = ({
       resumeGame(); // Only resume local game loop in single player
     }
   }, [isMultiplayer, resumeGame]);
+
+  const handleGameRestart = useCallback(() => {
+    setPlayers(initialPlayers);
+    setFruits([]);
+    setObstacles([]);
+    setGameEnded(false);
+    setIsPaused(false);
+    resumeGame();
+  }, [initialPlayers, resumeGame]);
 
   // ============================================
   // Interpolation render loop (multiplayer only)
@@ -605,6 +602,7 @@ const Game: React.FC<GameProps> = ({
         scores={players.map((p) => ({ id: p.id, score: p.score }))}
         onPause={handlePause}
         onResume={handleResume}
+        onRestart={handleGameRestart}
         roomCode={roomCode}
         isMultiplayer={isMultiplayer}
       />
@@ -613,12 +611,6 @@ const Game: React.FC<GameProps> = ({
         <div className="game-info-header">
           <h3>
             Snake Battle - {environment.gameMode.toUpperCase()} Mode{" "}
-            {gameEndTime && timeLeft !== null && timeLeft > 0 && (
-              <span>
-                - Time Left: {Math.floor(timeLeft / 60000)}:
-                {String(Math.floor((timeLeft % 60000) / 1000)).padStart(2, "0")}
-              </span>
-            )}
           </h3>
         </div>
         <div className="players-status">

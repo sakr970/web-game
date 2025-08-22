@@ -38,6 +38,22 @@ const GamePage: React.FC = () => {
             }
         };
 
+        // Handle map updates
+        const handleMapUpdated = (data: { fruits: Fruit[]; obstacles: Obstacles[]; }) => {
+            console.log("Map updated:", data);
+            setGameState((prev) => {
+                if (!prev) return null;
+                return {
+                    ...prev,
+                    fruits: data.fruits,
+                    environment: {
+                        ...prev.environment,
+                        obstacles: data.obstacles,
+                    },
+                };
+            });
+        };
+
         // Handle game started event (from server)
         const handleGameStarted = (data: {
             gridWidth: number;
@@ -103,11 +119,13 @@ const GamePage: React.FC = () => {
         socket.on("game:started", handleGameStarted);
         socket.on("game:returnToLobby", handleServerReturnToLobby);
         socket.on("game:countdown", handleCountdown);
+        socket.on("game:mapUpdated", handleMapUpdated);
 
         return () => {
             socket.off("game:started", handleGameStarted);
             socket.off("game:returnToLobby", handleServerReturnToLobby);
             socket.off("game:countdown", handleCountdown);
+            socket.off("game:mapUpdated", handleMapUpdated);
         };
     }, [socket, navigate, gameState, lobbyData]);
 
