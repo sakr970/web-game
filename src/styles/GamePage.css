@@ -57,25 +57,6 @@
   50% { opacity: 0.5; }
 }
 
-/* Game info panel */
-.game-info {
-  background: rgba(255, 255, 255, 0.1);
-  padding: 1rem;
-  margin: 1rem;
-  border-radius: 8px;
-  backdrop-filter: blur(10px);
-}
-
-.game-info-header {
-  text-align: center;
-  margin-bottom: 1rem;
-}
-
-.game-info-header h3 {
-  margin: 0;
-  color: white;
-}
-
 .players-status {
   display: flex;
   gap: 1rem;
@@ -101,15 +82,6 @@
 .player-status.eliminated {
   opacity: 0.5;
   background: rgba(255, 0, 0, 0.2);
-}
-
-/* Game container */
-.game-container {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  flex: 1;
-  padding: 1rem;
 }
 
 /* Game grid and cells */
@@ -226,10 +198,6 @@
     flex-direction: column;
   }
 
-  .game-info {
-    margin: 0.5rem;
-    padding: 0.5rem;
-  }
 }
 
 /* Optimize grid rendering */
@@ -238,11 +206,6 @@
   transform: translateZ(0);
 }
 
-/* Reduce repaints for score updates */
-.game-info {
-  contain: layout;
-  will-change: contents;
-}
 
 /* Disable hover effects during gameplay */
 .game-grid.playing .game-grid-cell:hover {
