@@ -1,5 +1,7 @@
 /* Game.css - Game Component Specific Styles */
-
+.game-page{
+  background-color: black;
+}
 /* Game wrapper */
 .game-wrapper {
   display: flex;
