@@ -9,10 +9,10 @@ interface OverlayProps {
   onResume?: () => void;
   roomCode?: string;
   isMultiplayer?: boolean;
-  onRestart?: () => void;
+  onRestart: () => void;
 }
 
-const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onResume, roomCode, isMultiplayer }) => {
+const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onResume, roomCode, isMultiplayer, onRestart }) => {
   const [paused, setPaused] = useState(false);
   const [pausedByName, setPausedByName] = useState<string | null>(null);
   const { socket } = useSocket();
@@ -44,6 +44,7 @@ const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onR
       socket.emit("game:restart", { roomCode }); // Notify server to restart game 
     }
     setPaused(false);
+    onRestart();
   };
 
   // Listen for server pause/resume events

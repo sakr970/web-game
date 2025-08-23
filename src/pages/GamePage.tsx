@@ -40,7 +40,6 @@ const GamePage: React.FC = () => {
 
         // Handle map updates
         const handleMapUpdated = (data: { fruits: Fruit[]; obstacles: Obstacles[]; }) => {
-            console.log("Map updated:", data);
             setGameState((prev) => {
                 if (!prev) return null;
                 return {
@@ -66,7 +65,6 @@ const GamePage: React.FC = () => {
                 obstacles?: Obstacles[];
             };
         }) => {
-            console.log("Game initialization from server:", data);
             // gameState.inputLocked =(false);
             const environment: GameEnviroment = {
                 grid: {
@@ -143,7 +141,6 @@ const GamePage: React.FC = () => {
             });
 
             // For multiplayer games coming from lobby
-            console.log("Initializing from lobby data:", navData);
 
             // Store current player ID
             if (navData.currentPlayerId) {
@@ -152,7 +149,6 @@ const GamePage: React.FC = () => {
 
             // Request game state from server
             if (socket && navData.roomCode && !gameStateRequested.current) {
-                console.log("Requesting game state from server...");
                 gameStateRequested.current = true;
                 socket.emit("game:requestState", { roomCode: navData.roomCode });
             }

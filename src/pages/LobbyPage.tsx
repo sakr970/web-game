@@ -88,11 +88,9 @@ function LobbyPage() {
             currentPlayerId?: string
         } | null;
 
-        console.log('LobbyPage useEffect triggered with lobbyData:', lobbyData);
 
         // Skip if we've already processed this exact state object
         if (lobbyData && lastProcessedState.current === lobbyData) {
-            console.log('Skipping duplicate processing of same location state');
             return;
         }
 
@@ -128,7 +126,6 @@ function LobbyPage() {
             if (socket && lobbyData.roomCode && lobbyData.currentPlayerId && !roomJoined.current) {
                 const currentPlayer = lobbyData.players?.find(p => p.id === lobbyData.currentPlayerId);
                 if (currentPlayer) {
-                    console.log('Emitting room:join for player:', currentPlayer.name);
                     roomJoined.current = true;
                     socket.emit("room:join", {
                         roomCode: lobbyData.roomCode,
@@ -180,7 +177,6 @@ function LobbyPage() {
                     fruits: Fruit[];
                 };
             }) => {
-                console.log("Game started event received:", gameData);
                 setIsGameStarting(true);
 
                 // Navigate to game page immediately

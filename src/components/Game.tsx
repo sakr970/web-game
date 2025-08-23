@@ -21,18 +21,18 @@ interface GameProps extends GameGrid, GameState {
 }
 
 const Game: React.FC<GameProps> = ({
-                                     cellSize,
-                                     gridWidth,
-                                     gridHeight,
-                                     players: initialPlayers,
-                                     fruits: initialFruits,
-                                     environment,
-                                     roomCode,
-                                     isMultiplayer = false,
-                                     onReturnToLobby,
-                                     onQuit,
-                                     inputLocked = false,
-                                   }) => {
+  cellSize,
+  gridWidth,
+  gridHeight,
+  players: initialPlayers,
+  fruits: initialFruits,
+  environment,
+  roomCode,
+  isMultiplayer = false,
+  onReturnToLobby,
+  onQuit,
+  inputLocked = false,
+}) => {
   // Game state
   const [players, setPlayers] = useState(initialPlayers);
   const [fruits, setFruits] = useState(initialFruits);
@@ -75,8 +75,8 @@ const Game: React.FC<GameProps> = ({
 
   // DOM rendering with performance optimizations
   const { addCellAt, tracker, registerCell, batchUpdateCells, getFruitAt } = useGameRenderer(
-      responsiveSize,
-      fruits
+    responsiveSize,
+    fruits
   );
 
   // Initialize cellsRef
@@ -92,11 +92,6 @@ const Game: React.FC<GameProps> = ({
     obstacles?: Obstacles[];
     timestamp?: number;
   }) => {
-    console.log("Game handleGameStateUpdate called:", { 
-      playersCount: state.players.length, 
-      fruitsCount: state.fruits?.length || 0,
-      isMultiplayer 
-    });
     const timestamp = state.timestamp || Date.now();
 
     // Only add to interpolation buffer in multiplayer for other players
@@ -149,9 +144,9 @@ const Game: React.FC<GameProps> = ({
 
     // Update player score
     setPlayers(prev => prev.map(p =>
-        p.id === data.playerId
-            ? { ...p, score: data.newScore }
-            : p
+      p.id === data.playerId
+        ? { ...p, score: data.newScore }
+        : p
     ));
   }, [fruits, gridWidth]);
 
@@ -159,9 +154,9 @@ const Game: React.FC<GameProps> = ({
     playerId: string;
   }) => {
     setPlayers(prev => prev.map(p =>
-        p.id === data.playerId
-            ? { ...p, isAlive: false }
-            : p
+      p.id === data.playerId
+        ? { ...p, isAlive: false }
+        : p
     ));
   }, []);
 
@@ -173,7 +168,7 @@ const Game: React.FC<GameProps> = ({
     if (data.finalPlayers) {
       setPlayers(data.finalPlayers);
     }
-    
+
     // Small delay to ensure state update processes before showing game over screen
     setTimeout(() => {
       setGameEnded(true);
@@ -181,17 +176,17 @@ const Game: React.FC<GameProps> = ({
     }, 100);
   }, []);
 
-    // Handle player respawn
-    const handlePlayerRespawned = useCallback((data: {
-      playerId: string;
-      position: { x: number; y: number };
-    }) => {
-      setPlayers(prev => prev.map(p =>
-          p.id === data.playerId
-              ? { ...p, isAlive: true, position: data.position }
-              : p
-      ));
-    }, []);
+  // Handle player respawn
+  const handlePlayerRespawned = useCallback((data: {
+    playerId: string;
+    position: { x: number; y: number };
+  }) => {
+    setPlayers(prev => prev.map(p =>
+      p.id === data.playerId
+        ? { ...p, isAlive: true, position: data.position }
+        : p
+    ));
+  }, []);
 
   // Multiplayer hook
   const {
@@ -242,68 +237,68 @@ const Game: React.FC<GameProps> = ({
 
   // Use optimized O(1) fruit lookup
   const checkFruitCollision = useCallback(
-      (x: number, y: number): Fruit | null => {
-        return getFruitAt(x, y);
-      },
-      [getFruitAt]
+    (x: number, y: number): Fruit | null => {
+      return getFruitAt(x, y);
+    },
+    [getFruitAt]
   );
 
   const handleMove = useCallback(
-      (player: Player) => {
-        if (!canMove(player)) {
-          // Player died
-          if (isMultiplayer) {
-            // Server will handle death
-            return;
-          } else {
-            // Single player - handle locally
-            setPlayers(prev => prev.map(p =>
-                p.id === player.id ? { ...p, isAlive: false } : p
-            ));
-            return;
-          }
+    (player: Player) => {
+      if (!canMove(player)) {
+        // Player died
+        if (isMultiplayer) {
+          // Server will handle death
+          return;
+        } else {
+          // Single player - handle locally
+          setPlayers(prev => prev.map(p =>
+            p.id === player.id ? { ...p, isAlive: false } : p
+          ));
+          return;
         }
+      }
 
-        // Track eaten fruit
-        let eatenFruitId: string | null = null;
+      // Track eaten fruit
+      let eatenFruitId: string | null = null;
 
-        // Create a modified checkFruitCollision that tracks which fruit was eaten
-        const checkAndTrackFruit = (x: number, y: number): Fruit | null => {
-          const fruit = checkFruitCollision(x, y);
-          if (fruit) {
-            eatenFruitId = fruit.id;
-          }
-          return fruit;
+      // Create a modified checkFruitCollision that tracks which fruit was eaten
+      const checkAndTrackFruit = (x: number, y: number): Fruit | null => {
+        const fruit = checkFruitCollision(x, y);
+        if (fruit) {
+          eatenFruitId = fruit.id;
+        }
+        return fruit;
+      };
+
+      // Move the player (this updates player in place and handles scoring)
+      movePlayer(player, checkAndTrackFruit, tracker, addCellAt);
+
+      // Handle fruit spawning in single player
+      if (eatenFruitId && !isMultiplayer) {
+        // Remove eaten fruit
+        setFruits(prev => prev.filter(f => f.id !== eatenFruitId));
+
+        // Spawn new fruit at random position
+        const newFruit: Fruit = {
+          id: `fruit-${Date.now()}-${Math.random()}`,
+          position: {
+            x: Math.floor(Math.random() * gridWidth),
+            y: Math.floor(Math.random() * gridHeight),
+          },
+          type: Math.random() > 0.8 ? "bonus" : "normal",
+          points: Math.random() > 0.8 ? 50 : 10,
+          spawnTime: Date.now(),
         };
+        setFruits(prev => [...prev, newFruit]);
+      }
 
-        // Move the player (this updates player in place and handles scoring)
-        movePlayer(player, checkAndTrackFruit, tracker, addCellAt);
-
-        // Handle fruit spawning in single player
-        if (eatenFruitId && !isMultiplayer) {
-          // Remove eaten fruit
-          setFruits(prev => prev.filter(f => f.id !== eatenFruitId));
-
-          // Spawn new fruit at random position
-          const newFruit: Fruit = {
-            id: `fruit-${Date.now()}-${Math.random()}`,
-            position: {
-              x: Math.floor(Math.random() * gridWidth),
-              y: Math.floor(Math.random() * gridHeight),
-            },
-            type: Math.random() > 0.8 ? "bonus" : "normal",
-            points: Math.random() > 0.8 ? 50 : 10,
-            spawnTime: Date.now(),
-          };
-          setFruits(prev => [...prev, newFruit]);
-        }
-
-        // Update player state with the modified player
-        setPlayers(prev => prev.map(p =>
-            p.id === player.id ? { ...player } : p
-        ));
-      },
-      [canMove, movePlayer, checkFruitCollision, tracker, addCellAt, isMultiplayer, gridWidth, gridHeight]
+      // Update player state with the modified player
+      setPlayers(prev => prev.map(p =>
+        p.id === player.id ? { ...player } : p
+      ));
+    },
+    [canMove, movePlayer, checkFruitCollision, tracker, addCellAt, isMultiplayer, gridWidth, gridHeight]
   );
 
   // ============================================
@@ -311,36 +306,36 @@ const Game: React.FC<GameProps> = ({
   // ============================================
 
   const handleDirectionChange = useCallback(
-      (newDirection: string) => {
-        if (inputLocked) return; // Ignore input if locked
-        const player = localPlayerRef.current;
-        if (!player || !player.isAlive || gameEnded || isPaused) return;
+    (newDirection: string) => {
+      if (inputLocked) return; // Ignore input if locked
+      const player = localPlayerRef.current;
+      if (!player || !player.isAlive || gameEnded || isPaused) return;
 
-        // Prevent reverse direction
-        const opposites: { [key: string]: string } = {
-          up: "down",
-          down: "up",
-          left: "right",
-          right: "left",
-        };
+      // Prevent reverse direction
+      const opposites: { [key: string]: string } = {
+        up: "down",
+        down: "up",
+        left: "right",
+        right: "left",
+      };
 
-        if (opposites[newDirection] === currentDirection.current) return;
+      if (opposites[newDirection] === currentDirection.current) return;
 
-        currentDirection.current = newDirection;
+      currentDirection.current = newDirection;
 
-        if (isMultiplayer) {
-          // Send input to server (prediction is handled internally by useMultiplayer)
-          sendInput(newDirection as Direction);
-        } else {
-          // Update local player direction
-          setPlayers(prev => prev.map(p =>
-              p.id === currentPlayerId
-                  ? { ...p, direction: newDirection as Direction }
-                  : p
-          ));
-        }
-      },
-      [isMultiplayer, sendInput, currentPlayerId, gameEnded, isPaused, inputLocked]
+      if (isMultiplayer) {
+        // Send input to server (prediction is handled internally by useMultiplayer)
+        sendInput(newDirection as Direction);
+      } else {
+        // Update local player direction
+        setPlayers(prev => prev.map(p =>
+          p.id === currentPlayerId
+            ? { ...p, direction: newDirection as Direction }
+            : p
+        ));
+      }
+    },
+    [isMultiplayer, sendInput, currentPlayerId, gameEnded, isPaused, inputLocked]
   );
 
   // Keyboard controls
@@ -402,8 +397,23 @@ const Game: React.FC<GameProps> = ({
     setObstacles([]);
     setGameEnded(false);
     setIsPaused(false);
+    if (cellsRef.current) {
+      cellsRef.current.forEach((cell) => {
+        if (cell) {
+          cell.style.backgroundColor = "transparent";
+          cell.style.removeProperty("--snake-color");
+          cell.style.removeProperty("--fruit-color");
+          cell.style.border = "none";
+          cell.style.opacity = "1";
+          cell.style.boxShadow = "none";
+          cell.style.transform = "scale(1)";
+        }
+      });
+    }
+
     resumeGame();
   }, [initialPlayers, resumeGame]);
+
 
   // ============================================
   // Interpolation render loop (multiplayer only)
@@ -439,10 +449,10 @@ const Game: React.FC<GameProps> = ({
         if (interpolated && interpolated.snakeBody.length > 0) {
           // Apply smooth interpolation to head position only
           const smoothedHead = smoothPosition(
-              player.snakeBody[0],
-              interpolated.snakeBody[0],
-              deltaTime / 1000,
-              5 // Reduced smoothing factor for less lag
+            player.snakeBody[0],
+            interpolated.snakeBody[0],
+            deltaTime / 1000,
+            5 // Reduced smoothing factor for less lag
           );
 
           return {
@@ -460,7 +470,7 @@ const Game: React.FC<GameProps> = ({
       const hasChanges = updatedPlayers.some((player, index) => {
         const currentPlayer = playersRef.current[index];
         if (!currentPlayer || !player.snakeBody[0] || !currentPlayer.snakeBody[0]) return true;
-        
+
         return (
           Math.round(player.snakeBody[0].x) !== Math.round(currentPlayer.snakeBody[0].x) ||
           Math.round(player.snakeBody[0].y) !== Math.round(currentPlayer.snakeBody[0].y) ||
@@ -468,7 +478,7 @@ const Game: React.FC<GameProps> = ({
           player.isAlive !== currentPlayer.isAlive
         );
       });
-      
+
       if (hasChanges) {
         setPlayers(updatedPlayers);
       }
@@ -504,13 +514,6 @@ const Game: React.FC<GameProps> = ({
   const lastRenderedPlayersRef = useRef<Player[]>([]);
 
   useEffect(() => {
-    console.log("Render effect triggered:", { 
-      playersCount: players.length, 
-      fruitsCount: fruits.length,
-      isMultiplayer,
-      firstPlayerAlive: players[0]?.isAlive,
-      firstPlayerBodyLength: players[0]?.snakeBody?.length
-    });
     if (!cellsRef.current) return;
 
     // Store current state for next comparison (shallow copy is sufficient)
@@ -549,7 +552,7 @@ const Game: React.FC<GameProps> = ({
   // Separate effect for fruit rendering to avoid flickering
   useEffect(() => {
     if (!cellsRef.current) return;
-    
+
     // Mark fruit positions as dirty to ensure they're rendered
     fruits.forEach((fruit) => {
       const x = Math.round(fruit.position.x);
@@ -574,22 +577,22 @@ const Game: React.FC<GameProps> = ({
 
     for (let i = 0; i < totalCells; i++) {
       cells.push(
-          <div
-              key={i}
-              className="game-cell-optimized"
-              ref={(el) => {
-                if (el) {
-                  cellsRef.current[i] = el;
-                  // Register cell with tracker
-                  registerCell(i, el);
-                }
-              }}
-              style={{
-                width: `${responsiveSize.cellSize}px`,
-                height: `${responsiveSize.cellSize}px`,
-                backgroundColor: "transparent",
-              }}
-          />
+        <div
+          key={i}
+          className="game-cell-optimized"
+          ref={(el) => {
+            if (el) {
+              cellsRef.current[i] = el;
+              // Register cell with tracker
+              registerCell(i, el);
+            }
+          }}
+          style={{
+            width: `${responsiveSize.cellSize}px`,
+            height: `${responsiveSize.cellSize}px`,
+            backgroundColor: "transparent",
+          }}
+        />
       );
     }
     return cells;
@@ -616,9 +619,8 @@ const Game: React.FC<GameProps> = ({
         <div className="players-status">
           {players.map((player) => {
             const isCurrentPlayer = player.id === currentPlayerId;
-            const className = `player-status ${
-              isCurrentPlayer ? "current" : ""
-            } ${!player.isAlive ? "eliminated" : ""}`;
+            const className = `player-status ${isCurrentPlayer ? "current" : ""
+              } ${!player.isAlive ? "eliminated" : ""}`;
 
             return (
               <div key={player.id} className={className}>
@@ -634,9 +636,8 @@ const Game: React.FC<GameProps> = ({
 
       <div className="game-container">
         <div
-          className={`game-grid performance-mode ${
-            !gameEnded ? "playing" : ""
-          }`}
+          className={`game-grid performance-mode ${!gameEnded ? "playing" : ""
+            }`}
           style={useMemo(
             () => ({
               display: "grid",

@@ -796,7 +796,6 @@ const gameRooms = new Map(); // roomCode -> GameRoom instance
 
 // Socket.io connection handler
 io.on("connection", (socket) => {
-    console.log("Client connected:", socket.id);
 
     // Initialize user data for this socket
     socket.userData = {};
@@ -827,7 +826,6 @@ io.on("connection", (socket) => {
         const roomPlayers = getRoomUsersData(roomCode);
         socket.emit("player:update", roomPlayers);
 
-        console.log(`Room ${roomCode} created by ${player.name}`);
     });
 
 // Handle room join
@@ -877,7 +875,6 @@ io.on("connection", (socket) => {
         const updatedPlayers = getRoomUsersData(roomCode);
         io.to(roomCode).emit("player:update", updatedPlayers);
 
-        console.log(`[${socket.id}] ${player.name} joined room ${roomCode}`);
     });
 
     // Handle game start
@@ -922,7 +919,6 @@ io.on("connection", (socket) => {
             }
         });
 
-        console.log(`Game started in room ${roomCode}`);
     });
 
     // Handle game restart
@@ -984,7 +980,6 @@ io.on("connection", (socket) => {
             }
         });
         io.to(roomCode).emit("game:resumed", {resumedBy: socket.userData.name});
-        console.log(`Game restarted in room ${roomCode}`);
     });
 
     socket.on("game:requestState", (data) => {
@@ -1014,7 +1009,6 @@ io.on("connection", (socket) => {
             }
         });
 
-        console.log(`Sent game state to ${socket.userData.name} for room ${roomCode}`);
     });
 
     // Handle player input (NEW)
@@ -1035,7 +1029,6 @@ io.on("connection", (socket) => {
         if (gameRoom && gameRoom.isRunning) {
             const playerName = socket.userData?.name || "Unknown Player";
             gameRoom.pause(playerName);
-            console.log(`Game paused in room ${roomCode} by ${playerName}`);
         }
     });
 
@@ -1047,7 +1040,6 @@ io.on("connection", (socket) => {
         if (gameRoom && gameRoom.isRunning) {
             const playerName = socket.userData?.name || "Unknown Player";
             gameRoom.resume(playerName);
-            console.log(`Game resumed in room ${roomCode} by ${playerName}`);
         }
     });
 
@@ -1065,7 +1057,6 @@ io.on("connection", (socket) => {
         io.to(roomCode).emit("player:update", roomPlayers);
 
         io.to(roomCode).emit("game:returnToLobby");
-        console.log(`Room ${roomCode} returned to lobby`);
     });
 
     // Handle disconnect
@@ -1092,7 +1083,6 @@ io.on("connection", (socket) => {
             // Check if room is now empty and clean up
             if (roomPlayers.length === 0) {
                 rooms.delete(roomCode);
-                console.log(`Room ${roomCode} deleted - no players remaining`);
             } else {
                 io.to(roomCode).emit("player:update", roomPlayers);
 
@@ -1115,7 +1105,6 @@ io.on("connection", (socket) => {
             }
         }
 
-        console.log("Client disconnected:", socket.id);
     });
 });
 
