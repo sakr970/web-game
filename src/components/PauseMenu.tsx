@@ -2,10 +2,11 @@ import { useNavigate } from "react-router-dom";
 
 interface PauseMenuProps {
     onResume: () => void;
+    returnToLobby: () => void;
     pausedByName?: string | null;
 }
 
-function PauseMenu({ onResume, pausedByName }: PauseMenuProps) {
+function PauseMenu({ onResume, returnToLobby, pausedByName }: PauseMenuProps) {
     const navigate = useNavigate();
     return (
         <>
@@ -23,6 +24,7 @@ function PauseMenu({ onResume, pausedByName }: PauseMenuProps) {
                         </div>
                     )}
                     <button className="navButtonGreen" onClick={onResume}>Resume</button>
+                    <button className="navButtonGrey" onClick={returnToLobby}>Lobby</button>
                     <button className="navButtonGrey" onClick={() => navigate("/home")}>Main Menu</button>
                 </div>
             </div>

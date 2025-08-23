@@ -16,7 +16,7 @@ import { useSnakeMovement } from "../hooks/useSnakeMovement";
 interface GameProps extends GameGrid, GameState {
   roomCode?: string;
   isMultiplayer?: boolean;
-  onReturnToLobby?: () => void;
+  onReturnToLobby: () => void;
   onQuit?: () => void;
 }
 
@@ -605,6 +605,7 @@ const Game: React.FC<GameProps> = ({
         scores={players.map((p) => ({ id: p.id, score: p.score }))}
         onPause={handlePause}
         onResume={handleResume}
+        returnToLobby={onReturnToLobby}
         roomCode={roomCode}
         isMultiplayer={isMultiplayer}
       />

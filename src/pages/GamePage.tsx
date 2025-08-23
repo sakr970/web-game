@@ -229,14 +229,6 @@ const GamePage: React.FC = () => {
 
     return (
         <div className="game-page">
-            <div className="game-header">
-                <h2>Snake Battle</h2>
-                <div className="game-actions">
-                    <button onClick={handleReturnToLobbyClick} className="btn-secondary">
-                        Return to Lobby
-                    </button>
-                </div>
-            </div>
             <div className="game-container">
             {countdown !== null && (
                 <div className="game-countdown-overlay">

@@ -6,12 +6,13 @@ interface OverlayProps {
   currentPlayerId: string | null;
   scores: { id: string; score: number }[];
   onPause?: () => void;
+  returnToLobby: () => void;
   onResume?: () => void;
   roomCode?: string;
   isMultiplayer?: boolean;
 }
 
-const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onResume, roomCode, isMultiplayer }) => {
+const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, returnToLobby, onResume, roomCode, isMultiplayer }) => {
   const [paused, setPaused] = useState(false);
   const [pausedByName, setPausedByName] = useState<string | null>(null);
   const { socket } = useSocket();
@@ -122,6 +123,7 @@ const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onR
       </button>
 
       {paused && <PauseMenu 
+        returnToLobby={returnToLobby}
         onResume={() => {
           if (isMultiplayer && roomCode && socket) {
             socket.emit("game:resume", { roomCode });
