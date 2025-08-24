@@ -56,6 +56,8 @@ Share the tunnel URL with friends to play together online!
 **Backend**: Node.js + Express + Socket.io  
 **Architecture**: Server-authoritative multiplayer with real-time WebSocket communication
 
+Included in the root directory is an .excalidraw file that you can use at https://excalidraw.com/ which we used to plan and divide our tasks.
+
 ## 🎮 How It Works
 
 - **Real-time Multiplayer**: Up to 4 players per room with server-authoritative gameplay
