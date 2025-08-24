@@ -1,11 +1,12 @@
 /* Game.css - Game Component Specific Styles */
-
+.game-page{
+  background-color: black;
+}
 /* Game wrapper */
 .game-wrapper {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  width: 100%;
   background: #0a0a0a;
   position: relative;
 }
@@ -13,21 +14,19 @@
 /* Game info panel */
 .game-info {
   background: rgba(255, 255, 255, 0.1);
-  padding: 1rem;
-  margin: 1rem;
+  padding: 8px;
   border-radius: 8px;
   backdrop-filter: blur(10px);
 }
 
 .game-info-header {
   text-align: center;
-  margin-bottom: 1rem;
+  margin-bottom: 8px;
 }
 
 .game-info-header h3 {
   margin: 0;
   color: white;
-  font-size: 1.2rem;
   text-transform: uppercase;
   letter-spacing: 1px;
 }
@@ -83,7 +82,6 @@
   justify-content: center;
   align-items: center;
   flex: 1;
-  padding: 1rem;
   position: relative;
 }
 
@@ -148,15 +146,7 @@
 
 /* Responsive design */
 @media (max-width: 768px) {
-  .game-info {
-    margin: 0.5rem;
-    padding: 0.5rem;
-  }
-
-  .game-info-header h3 {
-    font-size: 1rem;
-  }
-
+ 
   .players-status {
     flex-direction: column;
     align-items: center;
@@ -164,10 +154,6 @@
 
   .player-status {
     min-width: 200px;
-  }
-
-  .game-container {
-    padding: 0.5rem;
   }
 
   .game-over-content {

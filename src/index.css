@@ -260,11 +260,6 @@ button:focus-visible {
   will-change: contents;
 }
 
-/* Smooth scrolling for game info */
-.game-info {
-  scroll-behavior: smooth;
-}
-
 /* Connection status indicator */
 .connection-status {
   display: inline-flex;

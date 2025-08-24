@@ -82,10 +82,10 @@ const GameOverOverlay: React.FC<GameOverOverlayProps> = ({
                             {isHost ? (
                                 // Host controls
                                 <>
-                                    <button onClick={handleReturnToLobby} className="btn-primary">
+                                    <button onClick={handleReturnToLobby} className="btn-primary w-full">
                                         Return to Lobby
                                     </button>
-                                    <button onClick={handleQuitToHome} className="btn-secondary">
+                                    <button onClick={handleQuitToHome} className="btn-secondary w-full">
                                         Quit to Home
                                     </button>
                                 </>
