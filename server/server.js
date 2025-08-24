@@ -2,6 +2,7 @@ import express from "express";
 import {createServer} from "node:http";
 import {Server} from "socket.io";
 import dotenv from "dotenv";
+import { SPEED_CONFIG } from "../shared/constants.js";
 
 // Load environment variables
 dotenv.config({path: "../.env"});
@@ -11,6 +12,7 @@ const PORT = process.env.BACKEND_PORT || 5000;
 const MAX_ROOM_SIZE = 4;
 const GAME_TICK_RATE = 60; // 60 FPS
 const TICK_INTERVAL = 1000 / GAME_TICK_RATE;
+
 
 // Initialize Express app
 const app = express();
@@ -55,9 +57,9 @@ class GameRoom {
         this.isPaused = false;
 
         // Speed configuration - now in ticks instead of milliseconds
-        this.initialMoveInterval = gameMode === "hard" ? 6 : 9; // ticks between moves
-        this.minMoveInterval = 5; // fastest speed (5 ticks = 83.3ms)
-        this.intervalDecreasePerScore = 1; // decrease interval every 5 points
+        this.initialMoveInterval = gameMode === "hard" ? SPEED_CONFIG.INITIAL_MOVE_INTERVAL.HARD : SPEED_CONFIG.INITIAL_MOVE_INTERVAL.EASY;
+        this.minMoveInterval = SPEED_CONFIG.MINIMUM_MOVE_INTERVAL;
+        this.intervalDecreasePerScore = SPEED_CONFIG.INTERVAL_DECREASE_AMOUNT;
 
         this.respawnMode = !!options.respawnMode; // active respawn mode
         this.obstaclesEnabled = !!options.obstaclesEnabled; // enable obstacles
@@ -332,9 +334,9 @@ class GameRoom {
             // Eat fruit
             player.score += fruit.points;
             player.length++;
-            // Decrease move interval (increase speed) every 5 points
+            // Decrease move interval (increase speed) based on fruits per speed increase
             const intervalDecrease =
-                Math.floor(player.score / 5) * this.intervalDecreasePerScore;
+                Math.floor(player.score / SPEED_CONFIG.FRUITS_PER_SPEED_INCREASE) * this.intervalDecreasePerScore;
             player.moveInterval = Math.max(
                 this.minMoveInterval,
                 this.initialMoveInterval - intervalDecrease
@@ -416,7 +418,7 @@ class GameRoom {
 
         // Update move interval (decrease interval = increase speed)
         const intervalDecrease =
-            Math.floor(player.score / 5) * this.intervalDecreasePerScore;
+            Math.floor(player.score / SPEED_CONFIG.FRUITS_PER_SPEED_INCREASE) * this.intervalDecreasePerScore;
         player.moveInterval = Math.max(
             this.minMoveInterval,
             this.initialMoveInterval - intervalDecrease

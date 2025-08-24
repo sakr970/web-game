@@ -1,5 +1,6 @@
 import { useCallback, useRef, useEffect } from "react";
 import type { Player, Fruit } from "../types";
+import { SPEED_CONFIG } from "../constants";
 
 interface ResponsiveSize {
     cellSize: number;
@@ -117,14 +118,14 @@ export function useSnakeMovement(
 
                     // SPEED INCREASE LOGIC USING CONFIG
                     // Check if it's time for a speed increase based on score
-                    const fruitsPerSpeedIncrease = parseInt(import.meta.env.VITE_FRUITS_PER_SPEED_INCREASE) || 1;
+                    const fruitsPerSpeedIncrease = SPEED_CONFIG.FRUITS_PER_SPEED_INCREASE;
                     const totalFruitValue = Math.floor(player.score / fruitsPerSpeedIncrease);
                     const previousFruitValue = Math.floor((player.score - eatenFruit.points) / fruitsPerSpeedIncrease);
 
                     if (totalFruitValue > previousFruitValue) {
                         // Increase speed (decrease the move interval)
-                        const minimumMoveInterval = parseInt(import.meta.env.VITE_MINIMUM_MOVE_INTERVAL) || 3;
-                        const intervalDecreaseAmount = parseInt(import.meta.env.VITE_INTERVAL_DECREASE_AMOUNT) || 1;
+                        const minimumMoveInterval = SPEED_CONFIG.MINIMUM_MOVE_INTERVAL;
+                        const intervalDecreaseAmount = SPEED_CONFIG.INTERVAL_DECREASE_AMOUNT;
                         player.moveInterval = Math.max(
                             minimumMoveInterval,
                             player.moveInterval - intervalDecreaseAmount

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import { CONFIG } from "../constants";
 
-const DEFAULT_SIZE = parseInt(import.meta.env.VITE_FONT_SIZE_DEFAULT) || 20;
+const DEFAULT_SIZE = CONFIG.FONT_SIZE_DEFAULT;
 
 export function SelectedOptions({ children }: { children: React.ReactNode }) {
   const [fontSize] = useState(() => {

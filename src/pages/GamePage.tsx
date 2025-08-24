@@ -4,6 +4,7 @@ import Game from "../components/Game";
 import "../styles/GamePage.css";
 import type { GameGrid, GameState, Player, GameEnviroment, LobbyData, LobbyPlayer, Fruit, GameMode, Obstacles } from "../types";
 import { useSocket } from "../hooks/useSocket";
+import { SPEED_CONFIG } from "../constants";
 
 const GamePage: React.FC = () => {
     const location = useLocation();
@@ -65,8 +66,6 @@ const GamePage: React.FC = () => {
                 obstacles?: Obstacles[];
             };
         }) => {
-            console.log('Game started event received:', data);
-            console.log('gameStartTime from server:', data.gameStartTime);
             // gameState.inputLocked =(false);
             const environment: GameEnviroment = {
                 grid: {
@@ -167,7 +166,7 @@ const GamePage: React.FC = () => {
                 name: "Player 1",
                 isHost: true,
                 length: 3,
-                moveInterval: parseInt(import.meta.env.VITE_SPEED_EASY_INITIAL_INTERVAL) || 6,
+                moveInterval: SPEED_CONFIG.INITIAL_MOVE_INTERVAL.EASY,
                 ticksSinceLastMove: 0,
                 colorHead: "#4CAF50",
                 colorBody: "#4CAF50",
