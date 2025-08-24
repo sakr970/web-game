@@ -23,3 +23,6 @@ dist-ssr
 *.sln
 *.sw?
 src/legacy
+
+# Ngrok configuration
+public/ngrok-config.json

@@ -1,25 +1,61 @@
 #!/usr/bin/env node
 
 import ngrok from 'ngrok';
+import fs from 'fs';
+import path from 'path';
 
 const CLIENT_PORT = 3000;
+const SERVER_PORT = 5000;
 
 async function createTunnel() {
 
   try {
-    // Create tunnel for frontend (which will proxy to backend)
-    const clientUrl = await ngrok.connect({
-      port: CLIENT_PORT,
+    // Create tunnel for backend server
+    const serverUrl = await ngrok.connect({
+      port: SERVER_PORT,
       authtoken_from_env: true // Uses NGROK_AUTHTOKEN env var if available
     });
 
-    console.log('\nTunnel created successfully!');
-    console.log(`Tunnel: ${clientUrl}`);
-    console.log('\nYour frontend is now accessible via the tunnel URL.');
+    // Create tunnel for frontend 
+    const clientUrl = await ngrok.connect({
+      port: CLIENT_PORT,
+      authtoken_from_env: true
+    });
+
+    // Update vite.config.ts proxy target to use backend tunnel
+    const viteConfigPath = path.join(process.cwd(), 'vite.config.ts');
+    let viteConfig = fs.readFileSync(viteConfigPath, 'utf8');
+    
+    // Store original for cleanup
+    const originalViteConfig = viteConfig;
+    
+    // Replace the proxy target with the backend ngrok URL
+    viteConfig = viteConfig.replace(
+      /target: ['"]http:\/\/localhost:5000['"],/,
+      `target: '${serverUrl}',`
+    );
+    
+    fs.writeFileSync(viteConfigPath, viteConfig);
+
+    console.log('\nTunnels created successfully!');
+    console.log(`Frontend URL: ${clientUrl}`);
+    console.log(`Backend URL: ${serverUrl}`);
+    console.log(`Updated vite.config.ts proxy target to: ${serverUrl}`);
+    console.log('\nShare this URL for others to join: ' + clientUrl);
+    console.log('Vite will proxy socket.io requests to the backend tunnel.');
     console.log('To stop tunnel: Press Ctrl+C or run "npx ngrok kill"');
     // Keep the process alive
     process.on('SIGINT', async () => {
       console.log('\nShutting down tunnel...');
+      
+      // Restore original vite.config.ts
+      try {
+        fs.writeFileSync(viteConfigPath, originalViteConfig);
+        console.log('Restored original vite.config.ts');
+      } catch (error) {
+        console.warn('Could not restore vite.config.ts:', error.message);
+      }
+      
       await ngrok.kill();
       console.log('Tunnel closed.');
       process.exit(0);

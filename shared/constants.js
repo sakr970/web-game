@@ -12,7 +12,7 @@ export const SPEED_CONFIG = {
   },
 
   // Speed increase settings
-  FRUITS_PER_SPEED_INCREASE: 5,     // Speed increases every N fruits
+  FRUITS_PER_SPEED_INCREASE: 8,     // Speed increases every N fruits
   INTERVAL_DECREASE_AMOUNT: 1,      // Ticks to decrease per speed increase
   MINIMUM_MOVE_INTERVAL: 3,         // Fastest possible speed (3 ticks = 50ms)
   BONUS_FRUIT_SPEED_MULTIPLIER: 2   // Bonus fruits count as 2 normal fruits for speed
