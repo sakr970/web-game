@@ -68,6 +68,12 @@ const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onR
       setPaused(false);
       setPausedByName(null);
       
+      // Track total pause duration for timer calculation
+      if (pauseStartTimeRef.current) {
+        const pauseDuration = Date.now() - pauseStartTimeRef.current;
+        totalPauseDurationRef.current += pauseDuration;
+      }
+      
       // Use server-provided gameStartTime if available, otherwise calculate locally
       if (data.gameStartTime) {
         startTimeRef.current = data.gameStartTime;
@@ -101,6 +107,7 @@ const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onR
   const startTimeRef = useRef<number>(Date.now());
   const gameEndTimeRef = useRef<number | null>(null);
   const pauseStartTimeRef = useRef<number | null>(null);
+  const totalPauseDurationRef = useRef<number>(0);
   const animationFrameRef = useRef<number | undefined>(undefined);
   const timerElementRef = useRef<HTMLDivElement>(null);
   
@@ -110,8 +117,9 @@ const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onR
       const gameHasEnded = (gameEndTime && currentTime >= gameEndTime) || isGameOver;
       
       if (!paused && gameStartTime && !gameHasEnded) {
-        // Calculate elapsed time, subtracting 4 seconds for countdown
-        const elapsed = Math.max(0, Math.floor((currentTime - gameStartTime) / 1000) - 4);
+        // Calculate elapsed time, subtracting 4 seconds for countdown and pause duration
+        const rawElapsed = Math.floor((currentTime - gameStartTime) / 1000);
+        const elapsed = Math.max(0, rawElapsed - 4 - Math.floor(totalPauseDurationRef.current / 1000));
         const minutes = Math.floor(elapsed / 60);
         const seconds = elapsed % 60;
         const formattedTime = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
@@ -179,8 +187,11 @@ const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onR
             if (isMultiplayer && roomCode && socket) {
               socket.emit("game:resume", { roomCode });
             } else {
-              const pauseDuration = Date.now() - (pauseStartTimeRef.current || Date.now());
-              startTimeRef.current += pauseDuration;
+              // Track total pause duration for timer calculation
+              if (pauseStartTimeRef.current) {
+                const pauseDuration = Date.now() - pauseStartTimeRef.current;
+                totalPauseDurationRef.current += pauseDuration;
+              }
               setPaused(false);
               if (onResume) onResume();
             }
