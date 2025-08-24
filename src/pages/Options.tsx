@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { CONFIG } from "../constants";
 
 const DEFAULT_SIZE = CONFIG.FONT_SIZE_DEFAULT;
-const GAME_LENGTH = CONFIG.GAME_LENGTH;
+const GAME_LENGTH = CONFIG.GAME_LENGTH_SECONDS;
 
 function Options() {
   const navigate = useNavigate();

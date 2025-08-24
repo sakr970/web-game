@@ -118,14 +118,17 @@ export function useSnakeMovement(
 
                     // SPEED INCREASE LOGIC USING CONFIG
                     // Check if it's time for a speed increase based on score
-                    const totalFruitValue = Math.floor(player.score / SPEED_CONFIG.FRUITS_PER_SPEED_INCREASE);
-                    const previousFruitValue = Math.floor((player.score - eatenFruit.points) / SPEED_CONFIG.FRUITS_PER_SPEED_INCREASE);
+                    const fruitsPerSpeedIncrease = SPEED_CONFIG.FRUITS_PER_SPEED_INCREASE;
+                    const totalFruitValue = Math.floor(player.score / fruitsPerSpeedIncrease);
+                    const previousFruitValue = Math.floor((player.score - eatenFruit.points) / fruitsPerSpeedIncrease);
 
                     if (totalFruitValue > previousFruitValue) {
                         // Increase speed (decrease the move interval)
+                        const minimumMoveInterval = SPEED_CONFIG.MINIMUM_MOVE_INTERVAL;
+                        const intervalDecreaseAmount = SPEED_CONFIG.INTERVAL_DECREASE_AMOUNT;
                         player.moveInterval = Math.max(
-                            SPEED_CONFIG.MINIMUM_MOVE_INTERVAL,
-                            player.moveInterval - SPEED_CONFIG.INTERVAL_DECREASE_AMOUNT
+                            minimumMoveInterval,
+                            player.moveInterval - intervalDecreaseAmount
                         );
                     }
                 }

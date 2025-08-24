@@ -2,6 +2,7 @@ import express from "express";
 import {createServer} from "node:http";
 import {Server} from "socket.io";
 import dotenv from "dotenv";
+import { SPEED_CONFIG } from "../shared/constants.js";
 
 // Load environment variables
 dotenv.config({path: "../.env"});
@@ -11,6 +12,7 @@ const PORT = process.env.BACKEND_PORT || 5000;
 const MAX_ROOM_SIZE = 4;
 const GAME_TICK_RATE = 60; // 60 FPS
 const TICK_INTERVAL = 1000 / GAME_TICK_RATE;
+
 
 // Initialize Express app
 const app = express();
@@ -55,14 +57,16 @@ class GameRoom {
         this.isPaused = false;
 
         // Speed configuration - now in ticks instead of milliseconds
-        this.initialMoveInterval = gameMode === "hard" ? 6 : 9; // ticks between moves
-        this.minMoveInterval = 5; // fastest speed (5 ticks = 83.3ms)
-        this.intervalDecreasePerScore = 1; // decrease interval every 5 points
+        this.initialMoveInterval = gameMode === "hard" ? SPEED_CONFIG.INITIAL_MOVE_INTERVAL.HARD : SPEED_CONFIG.INITIAL_MOVE_INTERVAL.EASY;
+        this.minMoveInterval = SPEED_CONFIG.MINIMUM_MOVE_INTERVAL;
+        this.intervalDecreasePerScore = SPEED_CONFIG.INTERVAL_DECREASE_AMOUNT;
 
         this.respawnMode = !!options.respawnMode; // active respawn mode
         this.obstaclesEnabled = !!options.obstaclesEnabled; // enable obstacles
         this.gameTimer = null; // Timer for respawn mode
         this.gameEndTime = null;
+        this.gameStartTime = null; // Track game start time for timer sync
+        this.pauseStartTime = null; // Track pause start time
 
         // countdown
         this.countdown = 0;
@@ -77,7 +81,7 @@ class GameRoom {
             { x: 40, y: 22, direction: "left" },
         ];
 
-        const colors = ["#4CAF50", "#2196F3", "#FF9800", "#E91E63"];
+        // const colors = ["#4CAF50", "#2196F3", "#FF9800", "#E91E63"];
         const index = this.players.size;
         const startPos = startPositions[index % startPositions.length];
 
@@ -105,8 +109,8 @@ class GameRoom {
         moveInterval: this.initialMoveInterval,
         ticksSinceLastMove: 0,
         isAlive: true,
-        colorHead: colors[index % colors.length],
-        colorBody: colors[index % colors.length],
+        colorHead: playerData.colorHead,
+        colorBody: playerData.colorHead,
         lastMoveTime: Date.now(),
         inputSequence: 0,
         };
@@ -126,8 +130,10 @@ class GameRoom {
         if (this.obstaclesEnabled) this.generateObstacles();
         this.spawnInitialFruits();
 
-        this.countdown = 3;
+        this.countdown = 4;
         this.isCountdownActive = true;
+        // Set gameStartTime when countdown begins (client will subtract 4 seconds)
+        this.gameStartTime = Date.now();
         io.to(this.roomCode).emit("game:countdown", {
           countdown: this.countdown,
         });
@@ -146,18 +152,18 @@ class GameRoom {
 
             this.isRunning = true;
             this.lastTickTime = Date.now();
-            this.gameStartTime = Date.now();
             this.gameLoopInterval = setInterval(
-            () => this.gameTick(),
-            TICK_INTERVAL
+                () => this.gameTick(),
+                TICK_INTERVAL
             );
 
             if (this.respawnMode) {
-            this.gameEndTime = Date.now() + 2 * 60 * 1000; // 2 minutes
-            this.gameTimer = setTimeout(
-                () => this.handleGameEnd(this.getWinnerByScore()),
-                2 * 60 * 1000
-            );
+                const gameLengthSeconds = parseInt(process.env.GAME_LENGTH_SECONDS) || 900;
+                this.gameEndTime = Date.now() + gameLengthSeconds * 1000; // Convert seconds to milliseconds
+                // this.gameTimer = setTimeout(
+                //     () => this.handleGameEnd(this.getWinnerByScore()),
+                //     this.gameEndTime - Date.now()
+                // );
             }
         }
         }, 1000);
@@ -183,6 +189,12 @@ class GameRoom {
 
         const currentTime = Date.now();
 
+        if (this.respawnMode && this.gameEndTime && currentTime >= this.gameEndTime) { 
+            const winner = this.getWinnerByScore();
+            this.handleGameEnd(winner);
+            return;
+        }
+
         // Update game state
         this.updateGameState();
 
@@ -190,11 +202,9 @@ class GameRoom {
         const alivePlayers = Array.from(this.players.values()).filter(
         (p) => p.isAlive
         );
-        // In respawn mode, do NOT end the game when only 1 player is alive
+        // In normal mode, end the game when only 1 player is alive
         if (!this.respawnMode && alivePlayers.length <= 1) {
         this.handleGameEnd(alivePlayers[0]);
-        } else {
-        if (alivePlayers.length === 0) this.handleGameEnd(null);
         }
 
         // Broadcast state to all clients - FIX: Complete the method call
@@ -324,9 +334,9 @@ class GameRoom {
             // Eat fruit
             player.score += fruit.points;
             player.length++;
-            // Decrease move interval (increase speed) every 5 points
+            // Decrease move interval (increase speed) based on fruits per speed increase
             const intervalDecrease =
-                Math.floor(player.score / 5) * this.intervalDecreasePerScore;
+                Math.floor(player.score / SPEED_CONFIG.FRUITS_PER_SPEED_INCREASE) * this.intervalDecreasePerScore;
             player.moveInterval = Math.max(
                 this.minMoveInterval,
                 this.initialMoveInterval - intervalDecrease
@@ -408,7 +418,7 @@ class GameRoom {
 
         // Update move interval (decrease interval = increase speed)
         const intervalDecrease =
-            Math.floor(player.score / 5) * this.intervalDecreasePerScore;
+            Math.floor(player.score / SPEED_CONFIG.FRUITS_PER_SPEED_INCREASE) * this.intervalDecreasePerScore;
         player.moveInterval = Math.max(
             this.minMoveInterval,
             this.initialMoveInterval - intervalDecrease
@@ -479,7 +489,7 @@ class GameRoom {
         if (this.respawnMode) {
         setTimeout(() => {
             this._respawnPlayer(player);
-        }, 1000); // 1 sec delay before respawn
+        }, 500); // 500 ms delay before respawn
         }
 
         io.to(this.roomCode).emit("player:died", {
@@ -727,6 +737,7 @@ class GameRoom {
         fruits: this.fruits,
         timestamp: Date.now(),
         sequence: this.stateSequence++,
+        gameStartTime: this.gameStartTime,
         gameEndTime: this.gameEndTime,
         };
         io.to(this.roomCode).emit("game:state", gameState);
@@ -777,12 +788,28 @@ class GameRoom {
 
     pause(pausedByName) {
         this.isPaused = true;
+        this.pauseStartTime = Date.now();
         io.to(this.roomCode).emit("game:paused", { pausedBy: pausedByName });
     }
 
-    resume(resumedByName) {
+    resume() {
         this.isPaused = false;
-        io.to(this.roomCode).emit("game:resumed", { resumedBy: resumedByName });
+        const pauseDuration = Date.now() - this.pauseStartTime;
+        
+        // Adjust game start time to account for pause duration
+        if (this.gameStartTime) {
+            this.gameStartTime += pauseDuration;
+        }
+        
+        // Adjust game end time for respawn mode
+        if (this.respawnMode && this.gameEndTime) {
+            this.gameEndTime += pauseDuration;
+        }
+        
+        io.to(this.roomCode).emit("game:resumed", { 
+            gameEndTime: this.gameEndTime,
+            gameStartTime: this.gameStartTime 
+        });
     }
 }
 
@@ -795,7 +822,6 @@ const gameRooms = new Map(); // roomCode -> GameRoom instance
 
 // Socket.io connection handler
 io.on("connection", (socket) => {
-    console.log("Client connected:", socket.id);
 
     // Initialize user data for this socket
     socket.userData = {};
@@ -814,6 +840,8 @@ io.on("connection", (socket) => {
             roomCode,
             id: player.id,
             name: player.name,
+            colorHead: player.colorHead,
+            colorBody: player.colorHead,
             isHost: true
         };
 
@@ -824,7 +852,6 @@ io.on("connection", (socket) => {
         const roomPlayers = getRoomUsersData(roomCode);
         socket.emit("player:update", roomPlayers);
 
-        console.log(`Room ${roomCode} created by ${player.name}`);
     });
 
 // Handle room join
@@ -851,6 +878,10 @@ io.on("connection", (socket) => {
             socket.emit("error", "Player name already exists in this room");
             return;
         }
+        if (roomPlayers.some((p) => p.colorHead === player.colorHead && p.id !== player.id)) {
+          socket.emit("error", "Color already taken. Please choose another.");
+          return;
+        }
 
         // Check if this player was already the host (for rejoin after game)
         const wasHost = player.isHost || false;
@@ -859,6 +890,8 @@ io.on("connection", (socket) => {
             roomCode,
             id: player.id,
             name: player.name,
+            colorHead: player.colorHead,
+            colorBody: player.colorHead,
             isHost: wasHost
         };
 
@@ -868,7 +901,6 @@ io.on("connection", (socket) => {
         const updatedPlayers = getRoomUsersData(roomCode);
         io.to(roomCode).emit("player:update", updatedPlayers);
 
-        console.log(`[${socket.id}] ${player.name} joined room ${roomCode}`);
     });
 
     // Handle game start
@@ -906,6 +938,7 @@ io.on("connection", (socket) => {
             obstaclesEnabled: gameRoom.obstaclesEnabled,
             respawnMode: gameRoom.respawnMode,
             gameEndTime: gameRoom.gameEndTime,
+            gameStartTime: gameRoom.gameStartTime,
             initialState: {
                 players: Array.from(gameRoom.players.values()),
                 fruits: gameRoom.fruits,
@@ -913,7 +946,68 @@ io.on("connection", (socket) => {
             }
         });
 
-        console.log(`Game started in room ${roomCode}`);
+    });
+
+    // Handle game restart
+    socket.on("game:restart", (data) => {
+        const { roomCode } = data;
+
+        if (!rooms.has(roomCode)) {
+        socket.emit("error", "Room not found");
+        return;
+        }
+
+        const gameRoom = gameRooms.get(roomCode);
+        if (!gameRoom) {
+            socket.emit("error", "Game not found");
+            return;
+        }
+
+        // Reuse existing game config
+        const { gameMode, obstaclesEnabled, respawnMode } = gameRoom;
+
+        // Create new game room
+        const newGameRoom = new GameRoom(roomCode, gameMode, { obstaclesEnabled, respawnMode });
+        gameRooms.set(roomCode, newGameRoom);
+
+        // Add all players to game
+        const roomPlayers = getRoomUsersData(roomCode);
+        for (const playerData of roomPlayers) {
+            newGameRoom.addPlayer(
+                getSocketIdByPlayerId(roomCode, playerData.id), playerData);
+        }
+
+        // Clear previous game state
+        newGameRoom.fruits = [];
+        newGameRoom.obstacles = [];
+        io.to(roomCode).emit("game:mapUpdate", {
+            fruits: newGameRoom.fruits,
+            obstacles: newGameRoom.obstacles
+        });
+
+        if (newGameRoom.obstaclesEnabled) newGameRoom.generateObstacles();
+        newGameRoom.spawnInitialFruits();
+
+        // Start the game
+        newGameRoom.start();
+
+        io.to(roomCode).emit("game:started", {
+            roomCode,
+            gameMode: newGameRoom.gameMode,
+            hostId: socket.userData.id,
+            gridWidth: newGameRoom.gridWidth,
+            gridHeight: newGameRoom.gridHeight,
+            obstaclesEnabled: newGameRoom.obstaclesEnabled,
+            respawnMode: newGameRoom.respawnMode,
+            gameEndTime: newGameRoom.gameEndTime,
+            gameStartTime: newGameRoom.gameStartTime,
+            initialState: {
+                players: Array.from(newGameRoom.players.values()),
+                fruits: newGameRoom.fruits,
+                obstacles: newGameRoom.obstacles
+            }
+        });
+        io.to(roomCode).emit("game:resumed", {resumedBy: socket.userData.name});
     });
 
     socket.on("game:requestState", (data) => {
@@ -936,6 +1030,8 @@ io.on("connection", (socket) => {
             hostId: hostId,
             gridWidth: gameRoom.gridWidth,
             gridHeight: gameRoom.gridHeight,
+            gameStartTime: gameRoom.gameStartTime,
+            gameEndTime: gameRoom.gameEndTime,
             initialState: {
                 players: Array.from(gameRoom.players.values()),
                 fruits: gameRoom.fruits,
@@ -943,7 +1039,6 @@ io.on("connection", (socket) => {
             }
         });
 
-        console.log(`Sent game state to ${socket.userData.name} for room ${roomCode}`);
     });
 
     // Handle player input (NEW)
@@ -964,7 +1059,6 @@ io.on("connection", (socket) => {
         if (gameRoom && gameRoom.isRunning) {
             const playerName = socket.userData?.name || "Unknown Player";
             gameRoom.pause(playerName);
-            console.log(`Game paused in room ${roomCode} by ${playerName}`);
         }
     });
 
@@ -976,7 +1070,6 @@ io.on("connection", (socket) => {
         if (gameRoom && gameRoom.isRunning) {
             const playerName = socket.userData?.name || "Unknown Player";
             gameRoom.resume(playerName);
-            console.log(`Game resumed in room ${roomCode} by ${playerName}`);
         }
     });
 
@@ -990,8 +1083,10 @@ io.on("connection", (socket) => {
             gameRooms.delete(roomCode);
         }
 
+        const roomPlayers = getRoomUsersData(roomCode);
+        io.to(roomCode).emit("player:update", roomPlayers);
+
         io.to(roomCode).emit("game:returnToLobby");
-        console.log(`Room ${roomCode} returned to lobby`);
     });
 
     // Handle disconnect
@@ -1018,7 +1113,6 @@ io.on("connection", (socket) => {
             // Check if room is now empty and clean up
             if (roomPlayers.length === 0) {
                 rooms.delete(roomCode);
-                console.log(`Room ${roomCode} deleted - no players remaining`);
             } else {
                 io.to(roomCode).emit("player:update", roomPlayers);
 
@@ -1041,7 +1135,6 @@ io.on("connection", (socket) => {
             }
         }
 
-        console.log("Client disconnected:", socket.id);
     });
 });
 
@@ -1058,7 +1151,9 @@ function getRoomUsersData(roomCode) {
             players.push({
                 id: socket.userData.id,
                 name: socket.userData.name,
-                isHost: socket.userData.isHost || false
+                isHost: socket.userData.isHost || false,
+                colorHead: socket.userData.colorHead,
+                colorBody: socket.userData.colorBody,
             });
         }
     }

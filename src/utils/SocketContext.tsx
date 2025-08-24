@@ -30,12 +30,10 @@ export function SocketProvider({ children }: { children: ReactNode }) {
         });
 
         newSocket.on('connect', () => {
-            console.log('Socket connected:', newSocket.id);
             setSocket(newSocket);
         });
 
         newSocket.on('disconnect', () => {
-            console.log('Socket disconnected:', newSocket.id);
         });
 
         return () => {

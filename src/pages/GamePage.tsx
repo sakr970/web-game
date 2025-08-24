@@ -38,19 +38,34 @@ const GamePage: React.FC = () => {
             }
         };
 
+        // Handle map updates
+        const handleMapUpdated = (data: { fruits: Fruit[]; obstacles: Obstacles[]; }) => {
+            setGameState((prev) => {
+                if (!prev) return null;
+                return {
+                    ...prev,
+                    fruits: data.fruits,
+                    environment: {
+                        ...prev.environment,
+                        obstacles: data.obstacles,
+                    },
+                };
+            });
+        };
+
         // Handle game started event (from server)
         const handleGameStarted = (data: {
             gridWidth: number;
             gridHeight: number;
             gameMode: string;
             gameEndTime: number;
+            gameStartTime?: number;
             initialState?: {
                 players: Player[];
                 fruits: Fruit[];
                 obstacles?: Obstacles[];
             };
         }) => {
-            console.log("Game initialization from server:", data);
             // gameState.inputLocked =(false);
             const environment: GameEnviroment = {
                 grid: {
@@ -70,7 +85,7 @@ const GamePage: React.FC = () => {
                     players: data.initialState.players,
                     fruits: data.initialState.fruits,
                     isGameOver: false,
-                    gameStartTime: Date.now(),
+                    gameStartTime: data.gameStartTime || Date.now(),
                     gameEndTime: data.gameEndTime || null,
                     environment,
                     inputLocked: false,
@@ -85,7 +100,8 @@ const GamePage: React.FC = () => {
             const lobbyPlayers: LobbyPlayer[] = gameState?.players.map(p => ({
                 id: p.id,
                 name: p.name,
-                isHost: p.isHost
+                isHost: p.isHost,
+                colorHead: p.colorHead,
             })) || [];
 
             navigate("/lobby/room", {
@@ -102,11 +118,13 @@ const GamePage: React.FC = () => {
         socket.on("game:started", handleGameStarted);
         socket.on("game:returnToLobby", handleServerReturnToLobby);
         socket.on("game:countdown", handleCountdown);
+        socket.on("game:mapUpdated", handleMapUpdated);
 
         return () => {
             socket.off("game:started", handleGameStarted);
             socket.off("game:returnToLobby", handleServerReturnToLobby);
             socket.off("game:countdown", handleCountdown);
+            socket.off("game:mapUpdated", handleMapUpdated);
         };
     }, [socket, navigate, gameState, lobbyData]);
 
@@ -124,7 +142,6 @@ const GamePage: React.FC = () => {
             });
 
             // For multiplayer games coming from lobby
-            console.log("Initializing from lobby data:", navData);
 
             // Store current player ID
             if (navData.currentPlayerId) {
@@ -133,7 +150,6 @@ const GamePage: React.FC = () => {
 
             // Request game state from server
             if (socket && navData.roomCode && !gameStateRequested.current) {
-                console.log("Requesting game state from server...");
                 gameStateRequested.current = true;
                 socket.emit("game:requestState", { roomCode: navData.roomCode });
             }
