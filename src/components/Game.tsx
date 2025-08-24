@@ -630,7 +630,17 @@ const Game: React.FC<GameProps> = ({
 
             return (
               <div key={player.id} className={className}>
-                <strong>{player.name}</strong>
+                <span
+                  style={{
+                    background: player.colorHead,
+                    width: 20,
+                    height: 20,
+                    borderRadius: "50%",
+                    display: "inline-block",
+                    border: "2px solid #ffffffff",
+                  }}
+                />
+                <strong> {player.name}</strong>
                 {isCurrentPlayer && " (You)"}
                 <br />
                 Score: {player.score} | Length: {player.length}

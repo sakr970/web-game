@@ -444,7 +444,7 @@ function LobbyPage() {
                                     display: "flex",
                                     alignItems: "center",
                                     gap: 8,
-                                    marginLeft: 200
+                                    marginLeft: 180
                                 }}>
                                 <span style={{
                                     background: player.colorHead,

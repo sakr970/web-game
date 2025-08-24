@@ -142,7 +142,72 @@
   background: transparent;
 }
 
+.game-countdown-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1000;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  animation: fadeIn 0.2s;
+}
 
+.countdown-number {
+  font-size: 8vw;
+  color: #ffd700;
+  font-weight: bold;
+  text-shadow: 0 0 30px #000, 0 0 10px #ffd700;
+  animation: pop 0.7s;
+  transition: font-size 0.2s, color 0.2s;
+}
+
+.countdown-number.go {
+  color: #4caf50;
+  font-size: 7vw;
+  animation: popGo 0.7s;
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(0.5);
+    opacity: 0.2;
+  }
+  60% {
+    transform: scale(1.2);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes popGo {
+  0% {
+    transform: scale(0.5);
+    opacity: 0.2;
+  }
+  60% {
+    transform: scale(1.3);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
 
 /* Responsive design */
 @media (max-width: 768px) {

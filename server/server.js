@@ -158,7 +158,7 @@ class GameRoom {
             );
 
             if (this.respawnMode) {
-                const gameLengthSeconds = parseInt(process.env.GAME_LENGTH_SECONDS) || 900;
+                const gameLengthSeconds = parseInt(process.env.GAME_LENGTH_SECONDS) || 90;
                 this.gameEndTime = Date.now() + gameLengthSeconds * 1000; // Convert seconds to milliseconds
                 // this.gameTimer = setTimeout(
                 //     () => this.handleGameEnd(this.getWinnerByScore()),
