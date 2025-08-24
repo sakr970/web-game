@@ -54,12 +54,16 @@ const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onR
     const handlePaused = (data: { pausedBy: string }) => {
       setPaused(true);
       setPausedByName(data.pausedBy);
+      pauseStartTimeRef.current = Date.now();
       if (onPause) onPause();
     };
 
-    const handleResumed = () => {
+    const handleResumed = (data: { gameEndTime: number }) => {
       setPaused(false);
       setPausedByName(null);
+      const pauseDuration = Date.now() - (pauseStartTimeRef.current || Date.now());
+      startTimeRef.current += pauseDuration;
+      gameEndTimeRef.current = data.gameEndTime;
       if (onResume) onResume();
     };
 
@@ -80,26 +84,28 @@ const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onR
     [scores, currentPlayerId]
   );
 
-  // Direct DOM manipulation timer - no React state updates
+  // Direct DOM manipulation timer
   const startTimeRef = useRef<number>(Date.now());
+  const gameEndTimeRef = useRef<number | null>(null);
+  const pauseStartTimeRef = useRef<number | null>(null);
   const animationFrameRef = useRef<number | undefined>(undefined);
   const timerElementRef = useRef<HTMLDivElement>(null);
   
   useEffect(() => {
-    if (!paused) {
-      const updateTimer = () => {
+    const updateTimer = () => {
+      if (!paused && startTimeRef.current) {
         const elapsed = Math.floor((Date.now() - startTimeRef.current) / 1000);
         const minutes = Math.floor(elapsed / 60);
         const seconds = elapsed % 60;
-
         const formattedTime = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 
         // Direct DOM update - bypasses React entirely
         if (timerElementRef.current) {
           timerElementRef.current.textContent = `Time: ${formattedTime}`;
         }
-        animationFrameRef.current = requestAnimationFrame(updateTimer);
-      };
+      }
+      animationFrameRef.current = requestAnimationFrame(updateTimer);
+    };
 
       const delayTimeout = setTimeout(() => {
         startTimeRef.current = Date.now();
@@ -112,8 +118,7 @@ const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onR
           cancelAnimationFrame(animationFrameRef.current);
         }
       };
-    }
-  }, []);
+  }, [paused]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

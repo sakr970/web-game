@@ -148,16 +148,16 @@ class GameRoom {
             this.lastTickTime = Date.now();
             this.gameStartTime = Date.now();
             this.gameLoopInterval = setInterval(
-            () => this.gameTick(),
-            TICK_INTERVAL
+                () => this.gameTick(),
+                TICK_INTERVAL
             );
 
             if (this.respawnMode) {
-            this.gameEndTime = Date.now() + 2 * 60 * 1000; // 2 minutes
-            this.gameTimer = setTimeout(
-                () => this.handleGameEnd(this.getWinnerByScore()),
-                2 * 60 * 1000
-            );
+                this.gameEndTime = Date.now() + 2 * 60 * 1000; // 2 minutes
+                // this.gameTimer = setTimeout(
+                //     () => this.handleGameEnd(this.getWinnerByScore()),
+                //     this.gameEndTime - Date.now()
+                // );
             }
         }
         }, 1000);
@@ -183,6 +183,12 @@ class GameRoom {
 
         const currentTime = Date.now();
 
+        if (this.respawnMode && this.gameEndTime && currentTime >= this.gameEndTime) { 
+            const winner = this.getWinnerByScore();
+            this.handleGameEnd(winner);
+            return;
+        }
+
         // Update game state
         this.updateGameState();
 
@@ -190,11 +196,9 @@ class GameRoom {
         const alivePlayers = Array.from(this.players.values()).filter(
         (p) => p.isAlive
         );
-        // In respawn mode, do NOT end the game when only 1 player is alive
+        // In normal mode, end the game when only 1 player is alive
         if (!this.respawnMode && alivePlayers.length <= 1) {
         this.handleGameEnd(alivePlayers[0]);
-        } else {
-        if (alivePlayers.length === 0) this.handleGameEnd(null);
         }
 
         // Broadcast state to all clients - FIX: Complete the method call
@@ -778,12 +782,17 @@ class GameRoom {
 
     pause(pausedByName) {
         this.isPaused = true;
+        this.pauseStartTime = Date.now();
         io.to(this.roomCode).emit("game:paused", { pausedBy: pausedByName });
     }
 
-    resume(resumedByName) {
+    resume() {
         this.isPaused = false;
-        io.to(this.roomCode).emit("game:resumed", { resumedBy: resumedByName });
+        const pauseDuration = Date.now() - this.pauseStartTime;
+        if (this.respawnMode && this.gameEndTime) {
+            this.gameEndTime += pauseDuration;
+        }
+        io.to(this.roomCode).emit("game:resumed", { gameEndTime: this.gameEndTime });
     }
 }
 
