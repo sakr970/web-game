@@ -37,13 +37,9 @@ async function createTunnel() {
     
     fs.writeFileSync(viteConfigPath, viteConfig);
 
-    console.log('\nTunnels created successfully!');
-    console.log(`Frontend URL: ${clientUrl}`);
-    console.log(`Backend URL: ${serverUrl}`);
-    console.log(`Updated vite.config.ts proxy target to: ${serverUrl}`);
-    console.log('\nShare this URL for others to join: ' + clientUrl);
-    console.log('Vite will proxy socket.io requests to the backend tunnel.');
-    console.log('To stop tunnel: Press Ctrl+C or run "npx ngrok kill"');
+    console.log('\nTunnel created successfully!');
+    console.log('Share this URL for others to join: ' + clientUrl);
+    console.log('Press Ctrl+C to stop tunnel');
     // Keep the process alive
     process.on('SIGINT', async () => {
       console.log('\nShutting down tunnel...');
