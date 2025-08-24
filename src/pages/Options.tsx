@@ -1,9 +1,8 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { CONFIG } from "../constants";
 
-const DEFAULT_SIZE = CONFIG.FONT_SIZE_DEFAULT;
-const GAME_LENGTH = CONFIG.GAME_LENGTH;
+const DEFAULT_SIZE = parseInt(import.meta.env.VITE_FONT_SIZE_DEFAULT) || 20;
+const GAME_LENGTH = parseInt(import.meta.env.VITE_GAME_LENGTH_SECONDS) || 900;
 
 function Options() {
   const navigate = useNavigate();

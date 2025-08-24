@@ -63,6 +63,8 @@ class GameRoom {
         this.obstaclesEnabled = !!options.obstaclesEnabled; // enable obstacles
         this.gameTimer = null; // Timer for respawn mode
         this.gameEndTime = null;
+        this.gameStartTime = null; // Track game start time for timer sync
+        this.pauseStartTime = null; // Track pause start time
 
         // countdown
         this.countdown = 0;
@@ -126,8 +128,10 @@ class GameRoom {
         if (this.obstaclesEnabled) this.generateObstacles();
         this.spawnInitialFruits();
 
-        this.countdown = 3;
+        this.countdown = 4;
         this.isCountdownActive = true;
+        // Set gameStartTime when countdown begins (client will subtract 4 seconds)
+        this.gameStartTime = Date.now();
         io.to(this.roomCode).emit("game:countdown", {
           countdown: this.countdown,
         });
@@ -146,14 +150,14 @@ class GameRoom {
 
             this.isRunning = true;
             this.lastTickTime = Date.now();
-            this.gameStartTime = Date.now();
             this.gameLoopInterval = setInterval(
                 () => this.gameTick(),
                 TICK_INTERVAL
             );
 
             if (this.respawnMode) {
-                this.gameEndTime = Date.now() + 2 * 60 * 1000; // 2 minutes
+                const gameLengthSeconds = parseInt(process.env.GAME_LENGTH_SECONDS) || 900;
+                this.gameEndTime = Date.now() + gameLengthSeconds * 1000; // Convert seconds to milliseconds
                 // this.gameTimer = setTimeout(
                 //     () => this.handleGameEnd(this.getWinnerByScore()),
                 //     this.gameEndTime - Date.now()
@@ -789,10 +793,21 @@ class GameRoom {
     resume() {
         this.isPaused = false;
         const pauseDuration = Date.now() - this.pauseStartTime;
+        
+        // Adjust game start time to account for pause duration
+        if (this.gameStartTime) {
+            this.gameStartTime += pauseDuration;
+        }
+        
+        // Adjust game end time for respawn mode
         if (this.respawnMode && this.gameEndTime) {
             this.gameEndTime += pauseDuration;
         }
-        io.to(this.roomCode).emit("game:resumed", { gameEndTime: this.gameEndTime });
+        
+        io.to(this.roomCode).emit("game:resumed", { 
+            gameEndTime: this.gameEndTime,
+            gameStartTime: this.gameStartTime 
+        });
     }
 }
 
@@ -921,6 +936,7 @@ io.on("connection", (socket) => {
             obstaclesEnabled: gameRoom.obstaclesEnabled,
             respawnMode: gameRoom.respawnMode,
             gameEndTime: gameRoom.gameEndTime,
+            gameStartTime: gameRoom.gameStartTime,
             initialState: {
                 players: Array.from(gameRoom.players.values()),
                 fruits: gameRoom.fruits,
@@ -982,6 +998,7 @@ io.on("connection", (socket) => {
             obstaclesEnabled: newGameRoom.obstaclesEnabled,
             respawnMode: newGameRoom.respawnMode,
             gameEndTime: newGameRoom.gameEndTime,
+            gameStartTime: newGameRoom.gameStartTime,
             initialState: {
                 players: Array.from(newGameRoom.players.values()),
                 fruits: newGameRoom.fruits,
@@ -1011,6 +1028,8 @@ io.on("connection", (socket) => {
             hostId: hostId,
             gridWidth: gameRoom.gridWidth,
             gridHeight: gameRoom.gridHeight,
+            gameStartTime: gameRoom.gameStartTime,
+            gameEndTime: gameRoom.gameEndTime,
             initialState: {
                 players: Array.from(gameRoom.players.values()),
                 fruits: gameRoom.fruits,

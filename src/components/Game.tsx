@@ -27,6 +27,8 @@ const Game: React.FC<GameProps> = ({
   players: initialPlayers,
   fruits: initialFruits,
   environment,
+  gameStartTime,
+  gameEndTime,
   roomCode,
   isMultiplayer = false,
   onReturnToLobby,
@@ -608,6 +610,9 @@ const Game: React.FC<GameProps> = ({
         onRestart={handleGameRestart}
         roomCode={roomCode}
         isMultiplayer={isMultiplayer}
+        gameStartTime={gameStartTime}
+        gameEndTime={gameEndTime}
+        isGameOver={gameEnded}
       />
 
       <div className="game-info">

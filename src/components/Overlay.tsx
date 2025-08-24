@@ -10,9 +10,12 @@ interface OverlayProps {
   roomCode?: string;
   isMultiplayer?: boolean;
   onRestart: () => void;
+  gameStartTime?: number;
+  gameEndTime?: number | null;
+  isGameOver?: boolean;
 }
 
-const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onResume, roomCode, isMultiplayer, onRestart }) => {
+const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onResume, roomCode, isMultiplayer, onRestart, gameStartTime, gameEndTime, isGameOver }) => {
   const [paused, setPaused] = useState(false);
   const [pausedByName, setPausedByName] = useState<string | null>(null);
   const { socket } = useSocket();
@@ -29,10 +32,13 @@ const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onR
       // Single player - handle locally
       setPaused((prev) => {
         const newPaused = !prev;
-        if (newPaused && onPause) {
-          onPause();
-        } else if (!newPaused && onResume) {
-          onResume();
+        if (newPaused) {
+          pauseStartTimeRef.current = Date.now();
+          if (onPause) onPause();
+        } else if (!newPaused) {
+          const pauseDuration = Date.now() - (pauseStartTimeRef.current || Date.now());
+          startTimeRef.current += pauseDuration;
+          if (onResume) onResume();
         }
         return newPaused;
       });
@@ -58,11 +64,18 @@ const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onR
       if (onPause) onPause();
     };
 
-    const handleResumed = (data: { gameEndTime: number }) => {
+    const handleResumed = (data: { gameEndTime: number; gameStartTime?: number }) => {
       setPaused(false);
       setPausedByName(null);
-      const pauseDuration = Date.now() - (pauseStartTimeRef.current || Date.now());
-      startTimeRef.current += pauseDuration;
+      
+      // Use server-provided gameStartTime if available, otherwise calculate locally
+      if (data.gameStartTime) {
+        startTimeRef.current = data.gameStartTime;
+      } else {
+        const pauseDuration = Date.now() - (pauseStartTimeRef.current || Date.now());
+        startTimeRef.current += pauseDuration;
+      }
+      
       gameEndTimeRef.current = data.gameEndTime;
       if (onResume) onResume();
     };
@@ -93,8 +106,12 @@ const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onR
   
   useEffect(() => {
     const updateTimer = () => {
-      if (!paused && startTimeRef.current) {
-        const elapsed = Math.floor((Date.now() - startTimeRef.current) / 1000);
+      const currentTime = Date.now();
+      const gameHasEnded = (gameEndTime && currentTime >= gameEndTime) || isGameOver;
+      
+      if (!paused && gameStartTime && !gameHasEnded) {
+        // Calculate elapsed time, subtracting 4 seconds for countdown
+        const elapsed = Math.max(0, Math.floor((currentTime - gameStartTime) / 1000) - 4);
         const minutes = Math.floor(elapsed / 60);
         const seconds = elapsed % 60;
         const formattedTime = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
@@ -103,22 +120,36 @@ const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onR
         if (timerElementRef.current) {
           timerElementRef.current.textContent = `Time: ${formattedTime}`;
         }
+      } else if (timerElementRef.current && !gameStartTime) {
+        // Show 00:00 only when game hasn't started yet or during countdown
+        timerElementRef.current.textContent = `Time: 00:00`;
       }
+      // If gameHasEnded is true, timer stays frozen at current value
       animationFrameRef.current = requestAnimationFrame(updateTimer);
     };
 
-      const delayTimeout = setTimeout(() => {
-        startTimeRef.current = Date.now();
-        animationFrameRef.current = requestAnimationFrame(updateTimer);
-      }, 3000);
+    if (!paused) {
+      animationFrameRef.current = requestAnimationFrame(updateTimer);
+    }
 
-      return () => {
-        clearTimeout(delayTimeout);
-        if (animationFrameRef.current !== undefined) {
-          cancelAnimationFrame(animationFrameRef.current);
-        }
-      };
-  }, [paused]);
+    return () => {
+      if (animationFrameRef.current !== undefined) {
+        cancelAnimationFrame(animationFrameRef.current);
+      }
+    };
+  }, [paused, gameStartTime, gameEndTime, isGameOver]);
+
+  // Initialize timer with gameStartTime when provided
+  useEffect(() => {
+    if (gameStartTime) {
+      startTimeRef.current = gameStartTime;
+    }
+  }, [gameStartTime]);
+
+  // Update gameEndTime ref when prop changes
+  useEffect(() => {
+    gameEndTimeRef.current = gameEndTime || null;
+  }, [gameEndTime]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -148,6 +179,8 @@ const Overlay: React.FC<OverlayProps> = ({ currentPlayerId, scores, onPause, onR
             if (isMultiplayer && roomCode && socket) {
               socket.emit("game:resume", { roomCode });
             } else {
+              const pauseDuration = Date.now() - (pauseStartTimeRef.current || Date.now());
+              startTimeRef.current += pauseDuration;
               setPaused(false);
               if (onResume) onResume();
             }
