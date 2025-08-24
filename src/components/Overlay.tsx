@@ -50,9 +50,7 @@ const Overlay: React.FC<OverlayProps> = ({
         timerElementRef.current.textContent = `Time: ${formattedTime}`;
       }
     }
-    if (!paused) {
-      animationFrameRef.current = requestAnimationFrame(updateTimer);
-    }
+    animationFrameRef.current = requestAnimationFrame(updateTimer);
   };
 
   // Reset timer with 3-second countdown
