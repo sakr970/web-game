@@ -18,7 +18,7 @@ A high-performance, real-time multiplayer Snake game built with React, TypeScrip
 ## 🚀 Quick Start
 
 ### Prerequisites
-- Node.js (v16 or higher)
+- Node.js (v22 or higher)
 - npm
 
 ### Local Development
