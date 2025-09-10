@@ -1,6 +1,6 @@
 export type Position = { x: number; y: number };
 export type Direction = "left" | "right" | "up" | "down";
-export type GameMode = "easy" | "hard";
+export type GameMode = "easy" | "medium" | "hard";
 
 export type Player = {
   id: string;
@@ -35,7 +35,7 @@ export type Fruit = {
 export type Obstacles = {
   x: number;
   y: number;
-}
+};
 
 export type GameEnviroment = {
   grid: GameGrid;
