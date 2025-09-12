@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import type { LobbyPlayer, Fruit, Player, GameMode } from "../types.ts";
+import type { LobbyPlayer, Fruit, Player } from "../types.ts";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useSocket } from "../hooks/useSocket";
 
@@ -28,26 +28,41 @@ function LobbyPage() {
   const currentStep = step || "choose";
   const [roomCode, setRoomCode] = useState<string>("");
   const [players, setPlayers] = useState<LobbyPlayer[]>([]);
+  const [npcPlayers, setNpcPlayers] = useState<
+    {
+      id: string;
+      name: string;
+      colorHead: string;
+      npcConfig: {
+        difficulty: "Novice" | "Skilled" | "Expert";
+        personality: "Aggressive" | "Collector" | "Balanced";
+      };
+    }[]
+  >(() => {
+    // Load from localStorage
+    try {
+      const raw = localStorage.getItem("npcPlayers");
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [npcDifficulty, setNpcDifficulty] = useState<
+    "Novice" | "Skilled" | "Expert"
+  >("Novice");
+  const [npcPersonality, setNpcPersonality] = useState<
+    "Aggressive" | "Collector" | "Balanced"
+  >("Balanced");
   const [nameInput, setNameInput] = useState("");
   const [selectedColor, setSelectedColor] = useState(""); // Player color
   const [joinCodeInput, setJoinCodeInput] = useState("");
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [hostId, setHostId] = useState<string | null>(null);
-  const [gameMode, setGameMode] = useState<"easy" | "medium" | "hard">("easy");
+  const [gameMode, setGameMode] = useState<"easy" | "hard">("easy");
   const [isGameStarting, setIsGameStarting] = useState(false);
   const [obstaclesEnabled, setObstaclesEnabled] = useState(false);
   const [respawnMode, setRespawnMode] = useState(false);
-
-  const [npcCount, setNpcCount] = useState(0); // Number of NPCs to add
-  const [npcConfigs, setNpcConfigs] = useState<
-    {
-      id: string;
-      name: string;
-      color: string;
-      skillState: { speed: string; mistakes: string; strategy: string };
-    }[]
-  >([]);
 
   const location = useLocation();
   const roomJoined = useRef(false);
@@ -64,8 +79,36 @@ function LobbyPage() {
   const playersRef = useRef<LobbyPlayer[]>([]);
 
   // Keep track of taken and available colors
-  const takenColors = players.map((p) => p.colorHead).filter(Boolean);
+  const takenColors = [
+    ...players.map((p) => p.colorHead).filter(Boolean),
+    ...npcPlayers.map((npc) => npc.colorHead),
+  ];
   const isColorTaken = (color: string) => takenColors.includes(color);
+  // Add Bot handler
+  function handleAddBot() {
+    if (npcPlayers.length >= 3) return;
+    // Find available color
+    const availableColors = COLOR_OPTIONS.filter((c) => !isColorTaken(c));
+    const color = availableColors[0] || COLOR_OPTIONS[0];
+    const botNum = npcPlayers.length + 1;
+    const id = `npc-bot-${botNum}`;
+    const name = `Bot${botNum}`;
+    const newBot = {
+      id,
+      name,
+      colorHead: color,
+      npcConfig: { difficulty: npcDifficulty, personality: npcPersonality },
+    };
+    const updated = [...npcPlayers, newBot];
+    setNpcPlayers(updated);
+    localStorage.setItem("npcPlayers", JSON.stringify(updated));
+  }
+
+  function handleRemoveBot(botId: string) {
+    const updated = npcPlayers.filter((npc) => npc.id !== botId);
+    setNpcPlayers(updated);
+    localStorage.setItem("npcPlayers", JSON.stringify(updated));
+  }
 
   function ColorSwatch({
     color,
@@ -98,39 +141,6 @@ function LobbyPage() {
       />
     );
   }
-
-  // Add Bot handler (host only)
-  function handleAddBot() {
-    if (npcCount >= 3) return;
-
-    // Assign unique color
-    const takenColors = players.map((p) => p.colorHead);
-    const availableColors = COLOR_OPTIONS.filter(
-      (c) => !takenColors.includes(c)
-    );
-    const color = availableColors[0] || "#888";
-    const botId = `bot_${npcCount + 1}`;
-    const botConfig = {
-      id: botId,
-      name: `Bot${npcCount + 1}`,
-      colorHead: color,
-      isHost: false,
-      isNPC: true,
-      difficulty: gameMode,
-    };
-    socket?.emit("room:addBot", { roomCode, botConfig });
-  }
-
-  // Listen for bot added from server
-  useEffect(() => {
-    socket?.on("room:botAdded", (botPlayer: LobbyPlayer) => {
-      setPlayers((prevPlayers: LobbyPlayer[]) => [...prevPlayers, botPlayer]);
-      setNpcCount((prev) => prev + 1); // Only increment when server confirms
-    });
-    return () => {
-      socket?.off("room:botAdded");
-    };
-  }, [socket]);
 
   useEffect(() => {
     const lobbyData = location.state as {
@@ -268,41 +278,6 @@ function LobbyPage() {
   useEffect(() => {
     playersRef.current = players;
   }, [players]);
-
-  useEffect(() => {
-    // Assign unique colors and names
-    const colors = [...COLOR_OPTIONS];
-    const configs = [];
-    for (let i = 0; i < npcCount; i++) {
-      const color = colors.splice(
-        Math.floor(Math.random() * colors.length),
-        1
-      )[0];
-      configs.push({
-        id: `bot_${i + 1}`,
-        name: `Bot${i + 1}`,
-        color,
-        skillState: getSkillState(gameMode),
-      });
-    }
-    setNpcConfigs(configs);
-  }, [npcCount, gameMode]);
-
-  function getSkillState(mode: GameMode) {
-    if (mode === "easy")
-      return {
-        speed: "Slow",
-        mistakes: "Frequent",
-        strategy: "Weak",
-      };
-    if (mode === "medium")
-      return {
-        speed: "Moderate",
-        mistakes: "Occasional",
-        strategy: "Balanced",
-      };
-    return { speed: "Fast", mistakes: "Rare", strategy: "Strong" };
-  }
 
   // Step 1: Choose to create or join a lobby
   if (currentStep === "choose") {
@@ -532,8 +507,9 @@ function LobbyPage() {
       players,
       obstaclesEnabled,
       respawnMode,
-      npcConfigs, // Send NPC config to server
+      npcPlayers,
     });
+    localStorage.removeItem("npcPlayers");
   };
 
   return (
@@ -593,8 +569,45 @@ function LobbyPage() {
                 )}
               </div>
             ))}
+            {npcPlayers.map((npc) => (
+              <div
+                key={npc.id}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  marginLeft: 180,
+                }}
+              >
+                <span
+                  style={{
+                    background: npc.colorHead,
+                    width: 20,
+                    height: 20,
+                    borderRadius: "50%",
+                    display: "inline-block",
+                    border: "2px solid #ffffffff",
+                  }}
+                />
+                <span style={{ fontWeight: "bold" }}>{npc.name}</span>
+                <span style={{ marginLeft: 8, fontSize: 12, color: "#888" }}>
+                  {npc.npcConfig.difficulty} / {npc.npcConfig.personality}
+                </span>
+                <button
+                  style={{
+                    marginLeft: 8,
+                    color: "#E53935",
+                    border: "none",
+                    background: "none",
+                    cursor: "pointer",
+                  }}
+                  onClick={() => handleRemoveBot(npc.id)}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
           </div>
-
           {isCurrentUserHost && (
             <div className="grid gap1em">
               <label>Game Mode:</label>
@@ -606,22 +619,10 @@ function LobbyPage() {
                     value="easy"
                     checked={gameMode === "easy"}
                     onChange={(e) =>
-                      setGameMode(e.target.value as "easy" | "medium" | "hard")
+                      setGameMode(e.target.value as "easy" | "hard")
                     }
                   />
-                  Easy
-                </label>
-                <label>
-                  <input
-                    type="radio"
-                    name="gameMode"
-                    value="easy"
-                    checked={gameMode === "medium"}
-                    onChange={(e) =>
-                      setGameMode(e.target.value as "easy" | "medium" | "hard")
-                    }
-                  />
-                  Medium
+                  Easy (Slower)
                 </label>
                 <label>
                   <input
@@ -630,10 +631,10 @@ function LobbyPage() {
                     value="hard"
                     checked={gameMode === "hard"}
                     onChange={(e) =>
-                      setGameMode(e.target.value as "easy" | "medium" | "hard")
+                      setGameMode(e.target.value as "easy" | "hard")
                     }
                   />
-                  Hard
+                  Hard (Faster)
                 </label>
               </div>
               <label>
@@ -652,10 +653,56 @@ function LobbyPage() {
                 />
                 Enable Respawn Mode
               </label>
-              <div>
-                <button onClick={handleAddBot} disabled={npcCount >= 3}>
-                  Add Bot
-                </button>
+              {/*BOT PART*/}
+              <div style={{ marginTop: 16 }}>
+                <h3>Add Bot</h3>
+                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <label>
+                    Difficulty:
+                    <select
+                      value={npcDifficulty}
+                      onChange={(e) =>
+                        setNpcDifficulty(
+                          e.target.value as "Novice" | "Skilled" | "Expert"
+                        )
+                      }
+                    >
+                      <option value="Novice">Novice</option>
+                      <option value="Skilled">Skilled</option>
+                      <option value="Expert">Expert</option>
+                    </select>
+                  </label>
+                  <label>
+                    Personality:
+                    <select
+                      value={npcPersonality}
+                      onChange={(e) =>
+                        setNpcPersonality(
+                          e.target.value as
+                            | "Aggressive"
+                            | "Collector"
+                            | "Balanced"
+                        )
+                      }
+                    >
+                      <option value="Aggressive">Aggressive</option>
+                      <option value="Collector">Collector</option>
+                      <option value="Balanced">Balanced</option>
+                    </select>
+                  </label>
+                  <button
+                    onClick={handleAddBot}
+                    disabled={
+                      npcPlayers.length >= 3 ||
+                      takenColors.length >= COLOR_OPTIONS.length
+                    }
+                  >
+                    Add Bot
+                  </button>
+                </div>
+                <div style={{ fontSize: 12, color: "#888", marginTop: 4 }}>
+                  Max 3 bots. Each bot gets a unique color and name.
+                </div>
               </div>
             </div>
           )}
@@ -667,9 +714,9 @@ function LobbyPage() {
           {isCurrentUserHost && (
             <button
               onClick={handleStartGame}
-              disabled={players.length < MIN_PLAYERS}
+              disabled={players.length + npcPlayers.length < MIN_PLAYERS}
               className={
-                players.length < MIN_PLAYERS
+                players.length + npcPlayers.length < MIN_PLAYERS
                   ? "navButtonDisabled"
                   : "navButtonGreen"
               }

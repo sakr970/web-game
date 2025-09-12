@@ -2,6 +2,11 @@ export type Position = { x: number; y: number };
 export type Direction = "left" | "right" | "up" | "down";
 export type GameMode = "easy" | "medium" | "hard";
 
+export type NPCConfig = {
+  difficulty: "Novice" | "Skilled" | "Expert";
+  personality: "Aggressive" | "Collector" | "Balanced";
+};
+
 export type Player = {
   id: string;
   name: string;
@@ -22,6 +27,7 @@ export type Player = {
   isAlive: boolean;
   inputSequence?: number; // Last processed input sequence number
   isNPC?: boolean; // Flag to identify NPC players
+  npcConfig?: NPCConfig;
 };
 
 export type Fruit = {
