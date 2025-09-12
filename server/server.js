@@ -3,7 +3,6 @@ import { createServer } from "node:http";
 import { Server } from "socket.io";
 import dotenv from "dotenv";
 import { SPEED_CONFIG } from "../shared/constants.js";
-import { runNPCLoop } from "./npcAI.js";
 
 // Load environment variables
 dotenv.config({ path: "../.env" });

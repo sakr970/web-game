@@ -21,7 +21,7 @@ export type Player = {
   score: number;
   isAlive: boolean;
   inputSequence?: number; // Last processed input sequence number
-  // lastMoveTime?: number; // For server timing (legacy)
+  isNPC?: boolean; // Flag to identify NPC players
 };
 
 export type Fruit = {

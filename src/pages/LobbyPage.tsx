@@ -27,7 +27,7 @@ function LobbyPage() {
   const { step } = useParams();
   const currentStep = step || "choose";
   const [roomCode, setRoomCode] = useState<string>("");
-  const [players, setPlayers] = useState<LobbyPlayer[]>([]); // Changed to LobbyPlayer[]
+  const [players, setPlayers] = useState<LobbyPlayer[]>([]);
   const [nameInput, setNameInput] = useState("");
   const [selectedColor, setSelectedColor] = useState(""); // Player color
   const [joinCodeInput, setJoinCodeInput] = useState("");
@@ -45,11 +45,7 @@ function LobbyPage() {
       id: string;
       name: string;
       color: string;
-      skillState: {
-        speed: string;
-        mistakes: string;
-        strategy: string;
-      };
+      skillState: { speed: string; mistakes: string; strategy: string };
     }[]
   >([]);
 
@@ -102,6 +98,39 @@ function LobbyPage() {
       />
     );
   }
+
+  // Add Bot handler (host only)
+  function handleAddBot() {
+    if (npcCount >= 3) return;
+
+    // Assign unique color
+    const takenColors = players.map((p) => p.colorHead);
+    const availableColors = COLOR_OPTIONS.filter(
+      (c) => !takenColors.includes(c)
+    );
+    const color = availableColors[0] || "#888";
+    const botId = `bot_${npcCount + 1}`;
+    const botConfig = {
+      id: botId,
+      name: `Bot${npcCount + 1}`,
+      colorHead: color,
+      isHost: false,
+      isNPC: true,
+      difficulty: gameMode,
+    };
+    socket?.emit("room:addBot", { roomCode, botConfig });
+  }
+
+  // Listen for bot added from server
+  useEffect(() => {
+    socket?.on("room:botAdded", (botPlayer: LobbyPlayer) => {
+      setPlayers((prevPlayers: LobbyPlayer[]) => [...prevPlayers, botPlayer]);
+      setNpcCount((prev) => prev + 1); // Only increment when server confirms
+    });
+    return () => {
+      socket?.off("room:botAdded");
+    };
+  }, [socket]);
 
   useEffect(() => {
     const lobbyData = location.state as {
@@ -624,17 +653,9 @@ function LobbyPage() {
                 Enable Respawn Mode
               </label>
               <div>
-                <label>NPC Players:</label>
-                <select
-                  value={npcCount}
-                  onChange={(e) => setNpcCount(Number(e.target.value))}
-                >
-                  {[0, 1, 2, 3].map((n) => (
-                    <option key={n} value={n}>
-                      {n}
-                    </option>
-                  ))}
-                </select>
+                <button onClick={handleAddBot} disabled={npcCount >= 3}>
+                  Add Bot
+                </button>
               </div>
             </div>
           )}
