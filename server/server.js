@@ -916,7 +916,8 @@ io.on("connection", (socket) => {
 
   // Handle game start
   socket.on("game:start", (data) => {
-    const { roomCode, gameMode, obstaclesEnabled, respawnMode } = data;
+    const { roomCode, gameMode, obstaclesEnabled, respawnMode, npcPlayers } =
+      data;
 
     if (!rooms.has(roomCode)) {
       socket.emit("error", "Room not found");
@@ -937,6 +938,18 @@ io.on("connection", (socket) => {
         getSocketIdByPlayerId(roomCode, playerData.id),
         playerData
       );
+    }
+
+    // Add NPCs to GameRoom
+    if (npcPlayers && Array.isArray(npcPlayers)) {
+      npcPlayers.forEach((npc) => {
+        gameRoom.addPlayer(npc.id, {
+          ...npc,
+          isNPC: true,
+          npcConfig: npc.npcConfig,
+          // assign other required fields (position, direction, etc.)
+        });
+      });
     }
 
     // Start the game

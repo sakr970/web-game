@@ -68,11 +68,6 @@ export interface GameGrid {
   gridHeight: number;
 }
 
-// export interface CollisionResult {
-//   type: "wall" | "self" | "fruit" | "player" | "obstacle" | "none";
-//   target?: Player | Fruit;
-// }
-
 export interface PlayerCell {
   playerId: string;
   lifetime: number;
@@ -86,16 +81,9 @@ export interface LobbyPlayer {
   name: string;
   isHost: boolean;
   colorHead: string;
+  isNPC?: boolean;
+  npcConfig?: NPCConfig;
 }
-
-// export interface Room {
-//   id: string;
-//   code: string;
-//   players: LobbyPlayer[];
-//   hostId: string;
-//   gameStarted: boolean;
-//   gameMode: GameMode;
-// }
 
 export interface LobbyData {
   players: LobbyPlayer[];
@@ -112,115 +100,3 @@ export interface LobbyData {
   obstaclesEnabled?: boolean;
   respawnMode?: boolean;
 }
-
-// =============================================
-// Server Communication Types
-// =============================================
-
-// export interface PlayerInput {
-//   direction: Direction;
-//   timestamp: number;
-//   sequence: number;
-// }
-
-// export interface ServerGameState {
-//   players: Player[];
-//   fruits: Fruit[];
-//   timestamp: number;
-//   sequence: number;
-// }
-
-// export interface InputMessage {
-//   roomCode: string;
-//   playerId: string;
-//   input: PlayerInput;
-// }
-
-// export interface StateUpdate {
-//   type: "full" | "delta";
-//   state?: ServerGameState;
-//   delta?: StateDelta;
-// }
-
-// export interface StateDelta {
-//   players?: Partial<Player>[];
-//   fruits?: Fruit[];
-//   removedFruits?: string[];
-//   timestamp: number;
-//   sequence: number;
-// }
-
-// =============================================
-// Client Prediction Types
-// =============================================
-
-// export interface PredictedState {
-//   player: Player;
-//   timestamp: number;
-//   inputSequence: number;
-// }
-
-// export interface InputHistoryEntry {
-//   input: PlayerInput;
-//   predictedState: PredictedState;
-//   acknowledged: boolean;
-// }
-
-// =============================================
-// Game Events
-// =============================================
-
-// export interface GameStartedEvent {
-//   roomCode: string;
-//   gameMode: GameMode;
-//   hostId: string;
-//   gridWidth: number;
-//   gridHeight: number;
-//   initialState: {
-//     players: Player[];
-//     fruits: Fruit[];
-//   };
-// }
-
-// export interface FruitEatenEvent {
-//   fruitId: string;
-//   playerId: string;
-//   points: number;
-//   newScore: number;
-// }
-
-// export interface PlayerDiedEvent {
-//   playerId: string;
-//   finalScore: number;
-// }
-
-// export interface GameEndedEvent {
-//   winner: string | null;
-//   scores: Array<{
-//     id: string;
-//     name: string;
-//     score: number;
-//     isWinner: boolean;
-//   }>;
-// }
-
-// =============================================
-// Lag Compensation Types
-// =============================================
-
-// export interface TimestampedInput {
-//   input: PlayerInput;
-//   timestamp: number;
-//   latency: number;
-// }
-
-// export interface RewindableState {
-//   gameState: ServerGameState;
-//   timestamp: number;
-// }
-
-// export interface LagCompensationConfig {
-//   maxRewindTime: number; // Maximum time to rewind (ms)
-//   interpolationDelay: number; // Delay for smooth interpolation
-//   extrapolationLimit: number; // Maximum extrapolation time
-// }
