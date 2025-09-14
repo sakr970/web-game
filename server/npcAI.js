@@ -52,4 +52,18 @@ function runNPCLoop(npc, gameState) {
   }, settings.interval);
 }
 
-// ...existing helper functions (findClosestFruit, pathfind, etc.) remain unchanged...
+function stopNPCLoop(npc) {}
+
+function findClosestFruit(npc, fruits) {}
+
+function pathfind(npc, targetFruit, gameState) {}
+
+function randomMove(npc, gameState) {}
+
+function willCollide(npc, nextMove, gameState) {}
+
+function avoidCollision(npc, gameState) {}
+
+function chaseHuman(npc, players) {}
+
+function getDirection(currentPos, nextPos) {}

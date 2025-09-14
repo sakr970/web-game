@@ -28,6 +28,7 @@ function LobbyPage() {
   const currentStep = step || "choose";
   const [roomCode, setRoomCode] = useState<string>("");
   const [players, setPlayers] = useState<LobbyPlayer[]>([]);
+  // NPCs are now part of the server-synced player list
   const [npcPlayers, setNpcPlayers] = useState<
     {
       id: string;
@@ -38,15 +39,7 @@ function LobbyPage() {
         personality: "Aggressive" | "Collector" | "Balanced";
       };
     }[]
-  >(() => {
-    // Load from localStorage
-    try {
-      const raw = localStorage.getItem("npcPlayers");
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
-    }
-  });
+  >([]);
   const [npcDifficulty, setNpcDifficulty] = useState<
     "Novice" | "Skilled" | "Expert"
   >("Novice");
@@ -86,7 +79,7 @@ function LobbyPage() {
   const isColorTaken = (color: string) => takenColors.includes(color);
   // Add Bot handler
   function handleAddBot() {
-    if (npcPlayers.length >= 3) return;
+    if (players.length + npcPlayers.length >= MAX_PLAYERS) return;
     // Find available color
     const availableColors = COLOR_OPTIONS.filter((c) => !isColorTaken(c));
     const color = availableColors[0] || COLOR_OPTIONS[0];
@@ -101,13 +94,11 @@ function LobbyPage() {
     };
     const updated = [...npcPlayers, newBot];
     setNpcPlayers(updated);
-    localStorage.setItem("npcPlayers", JSON.stringify(updated));
   }
 
   function handleRemoveBot(botId: string) {
     const updated = npcPlayers.filter((npc) => npc.id !== botId);
     setNpcPlayers(updated);
-    localStorage.setItem("npcPlayers", JSON.stringify(updated));
   }
 
   function ColorSwatch({
@@ -214,6 +205,19 @@ function LobbyPage() {
     // Handle incoming messages from the server
     socket.on("player:update", (updatedPlayers: LobbyPlayer[]) => {
       setPlayers(updatedPlayers);
+      // Update NPCs from server-synced player list
+      const bots = updatedPlayers.filter((p) => p.isNPC);
+      setNpcPlayers(
+        bots.map((bot) => ({
+          id: bot.id,
+          name: bot.name,
+          colorHead: bot.colorHead,
+          npcConfig: bot.npcConfig ?? {
+            difficulty: "Novice",
+            personality: "Balanced",
+          },
+        }))
+      );
     });
 
     socket.on("room:created", (code: string) => {
@@ -264,6 +268,10 @@ function LobbyPage() {
       }
     );
 
+    socket.on("disconnect", () => {
+      setNpcPlayers([]);
+    });
+
     // Cleanup on unmount
     return () => {
       socket.off("player:update");
@@ -271,6 +279,7 @@ function LobbyPage() {
       socket.off("error");
       socket.off("room:host");
       socket.off("game:started");
+      socket.off("disconnect");
     };
   }, [currentId, navigate, socket]);
 
@@ -509,7 +518,6 @@ function LobbyPage() {
       respawnMode,
       npcPlayers,
     });
-    localStorage.removeItem("npcPlayers");
   };
 
   return (
@@ -593,18 +601,20 @@ function LobbyPage() {
                 <span style={{ marginLeft: 8, fontSize: 12, color: "#888" }}>
                   {npc.npcConfig.difficulty} / {npc.npcConfig.personality}
                 </span>
-                <button
-                  style={{
-                    marginLeft: 8,
-                    color: "#E53935",
-                    border: "none",
-                    background: "none",
-                    cursor: "pointer",
-                  }}
-                  onClick={() => handleRemoveBot(npc.id)}
-                >
-                  ✕
-                </button>
+                {isCurrentUserHost && (
+                  <button
+                    style={{
+                      marginLeft: 8,
+                      color: "#E53935",
+                      border: "none",
+                      background: "none",
+                      cursor: "pointer",
+                    }}
+                    onClick={() => handleRemoveBot(npc.id)}
+                  >
+                    ✕
+                  </button>
+                )}
               </div>
             ))}
           </div>
@@ -654,7 +664,7 @@ function LobbyPage() {
                 Enable Respawn Mode
               </label>
               {/*BOT PART*/}
-              <div style={{ marginTop: 16 }}>
+              <div>
                 <h3>Add Bot</h3>
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                   <label>
@@ -693,7 +703,7 @@ function LobbyPage() {
                   <button
                     onClick={handleAddBot}
                     disabled={
-                      npcPlayers.length >= 3 ||
+                      players.length + npcPlayers.length >= MAX_PLAYERS ||
                       takenColors.length >= COLOR_OPTIONS.length
                     }
                   >
